@@ -28,12 +28,14 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   response => response,
   error => {
-    if (error.response?.status === 401) {
+    const suspended = error.response?.data?.error_code === 'COMPANY_SUSPENDED';
+    if (error.response?.status === 401 || suspended) {
       // Clear all auth keys (must match AuthContext storage keys exactly)
       localStorage.removeItem('nexpos_user');
       localStorage.removeItem('nexpos_access_token');
       localStorage.removeItem('nexpos_refresh_token');
-      window.location.replace('/login');
+      localStorage.removeItem('nexpos_support_session');
+      window.location.replace(suspended ? '/login?suspended=1' : '/login');
     }
     return Promise.reject(error);
   }

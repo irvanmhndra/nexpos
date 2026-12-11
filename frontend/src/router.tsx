@@ -3,6 +3,52 @@ import { MainLayout, AuthLayout, POSLayout } from './components/layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
 export const router = createBrowserRouter([
+  // Platform panel: the internal team's own sign-in and screens, apart from tenants
+  {
+    path: '/platform/login',
+    lazy: async () => {
+      const { PlatformLoginPage } = await import('./platform/pages/PlatformLoginPage');
+      return { Component: PlatformLoginPage };
+    },
+  },
+  {
+    path: '/platform',
+    lazy: async () => {
+      const { PlatformLayout } = await import('./platform/PlatformLayout');
+      return { Component: PlatformLayout };
+    },
+    children: [
+      {
+        index: true,
+        lazy: async () => {
+          const { CompaniesPage } = await import('./platform/pages/CompaniesPage');
+          return { Component: CompaniesPage };
+        },
+      },
+      {
+        path: 'companies/:id',
+        lazy: async () => {
+          const { CompanyDetailPage } = await import('./platform/pages/CompanyDetailPage');
+          return { Component: CompanyDetailPage };
+        },
+      },
+      {
+        path: 'audit',
+        lazy: async () => {
+          const { AuditPage } = await import('./platform/pages/AuditPage');
+          return { Component: AuditPage };
+        },
+      },
+      {
+        path: 'staff',
+        lazy: async () => {
+          const { StaffPage } = await import('./platform/pages/StaffPage');
+          return { Component: StaffPage };
+        },
+      },
+    ],
+  },
+
   // Auth routes
   {
     element: <AuthLayout />,

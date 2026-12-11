@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
+import { messageForCode } from '@/utils/apiError';
 
 interface User {
   id: number;
@@ -56,7 +57,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await response.json();
 
     if (!response.ok || !result.success) {
-      throw new Error(result.message || 'Login gagal');
+      throw Object.assign(new Error(messageForCode(result.error_code, result.message || 'Login gagal')), {
+        code: result.error_code as string | undefined,
+      });
     }
 
     // Backend wraps response in { success, message, data, meta }
@@ -116,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(STORAGE_KEYS.USER);
     localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
     localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+    localStorage.removeItem('nexpos_support_session');
     setUser(null);
   };
 

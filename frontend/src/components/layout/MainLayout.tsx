@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Outlet, useNavigation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { SupportBanner } from './SupportBanner';
 
 interface MainLayoutProps {
   title?: string;
@@ -37,6 +38,7 @@ export function MainLayout({ title }: MainLayoutProps) {
             <div className="h-full bg-blue-500 animate-[progress_1.2s_ease-in-out_infinite]" style={{ width: '40%' }} />
           </div>
         )}
+        <SupportBanner />
         <Header title={title} onMenuClick={() => setSidebarOpen(true)} />
 
         {/* Page Content */}

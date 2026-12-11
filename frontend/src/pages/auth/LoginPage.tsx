@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { Input, Button, Checkbox, Icon } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { messageForCode } from '@/utils/apiError';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -10,7 +11,11 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [searchParams] = useSearchParams();
+  // Set when a session was ended because the company was suspended.
+  const [error, setError] = useState(() =>
+    searchParams.has('suspended') ? messageForCode('COMPANY_SUSPENDED', '') : ''
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,8 +25,13 @@ export function LoginPage() {
     try {
       await login(email, password);
       navigate('/');
-    } catch {
-      setError('Email atau password salah. Silakan periksa kembali kredensial Anda.');
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      setError(
+        code === 'COMPANY_SUSPENDED'
+          ? messageForCode(code, '')
+          : 'Email atau password salah. Silakan periksa kembali kredensial Anda.'
+      );
     } finally {
       setIsLoading(false);
     }

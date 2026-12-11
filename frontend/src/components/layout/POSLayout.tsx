@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { SupportBanner } from './SupportBanner';
 
 /**
  * POSLayout — like MainLayout but the content area is full-height with no
@@ -30,6 +31,7 @@ export function POSLayout() {
 
       {/* Main Content — no padding, full height */}
       <main className="flex-1 flex flex-col h-full overflow-hidden relative">
+        <SupportBanner />
         <Header onMenuClick={() => setSidebarOpen(true)} />
 
         {/* Page Content — full height, no padding */}
