@@ -282,6 +282,10 @@ async fn scenario(db: PgPool) {
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let session = token_of(&body);
     assert_eq!(body["data"]["user"]["email"], "a@tenant.test");
+    assert_eq!(body["data"]["user"]["role"], "owner");
+    assert_eq!(body["data"]["user"]["company"]["id"], company_a);
+    assert_eq!(body["data"]["user"]["default_branch"]["code"], "HQ");
+    assert_eq!(body["data"]["read_only"], true);
     assert_eq!(body["data"]["expires_in"], 1800);
 
     let (status, body) = get(&app, "/api/v1/branches", &session).await;

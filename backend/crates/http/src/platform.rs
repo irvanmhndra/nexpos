@@ -423,17 +423,30 @@ async fn activate(
 }
 
 #[derive(Serialize)]
+struct Named {
+    id: i64,
+    code: String,
+    name: String,
+}
+
+/// The same shape as the tenant login's `user`, so the web app can use the
+/// session as if the owner had signed in.
+#[derive(Serialize)]
 struct SupportUser {
     id: i64,
     name: String,
     email: String,
+    role: String,
+    company: Named,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    default_branch: Option<Named>,
 }
 
 #[derive(Serialize)]
 struct SupportSessionResponse {
     access_token: String,
     expires_in: u64,
-    company_id: i64,
+    read_only: bool,
     user: SupportUser,
 }
 
@@ -501,17 +514,29 @@ async fn support_session(
     .await?;
     tx.commit().await?;
 
+    let branch = tenant::default_branch(&state.db, owner.id).await?;
     Ok(success(
         StatusCode::CREATED,
         "Support session opened",
         SupportSessionResponse {
             access_token: access,
             expires_in: SUPPORT_SESSION_TTL.as_secs(),
-            company_id: id,
+            read_only: true,
             user: SupportUser {
                 id: owner.id,
                 name: owner.name,
                 email: owner.email,
+                role: owner.role,
+                company: Named {
+                    id: company.id,
+                    code: company.code,
+                    name: company.name,
+                },
+                default_branch: branch.map(|b| Named {
+                    id: b.id,
+                    code: b.code,
+                    name: b.name,
+                }),
             },
         },
     ))

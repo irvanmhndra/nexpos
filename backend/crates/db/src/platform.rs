@@ -348,6 +348,8 @@ pub struct CompanyUser {
     pub id: i64,
     pub name: String,
     pub email: String,
+    /// The role code, as the login response shows it; "user" without a role.
+    pub role: String,
     pub branch_id: Option<i64>,
 }
 
@@ -357,7 +359,7 @@ pub async fn primary_user(
     company_id: i64,
 ) -> sqlx::Result<Option<CompanyUser>> {
     sqlx::query_as(
-        "SELECT u.id, u.name, u.email, \
+        "SELECT u.id, u.name, u.email, COALESCE(r.code, 'user') AS role, \
              (SELECT ub.branch_id FROM user_branches ub WHERE ub.user_id = u.id \
               ORDER BY ub.is_default DESC, ub.branch_id LIMIT 1) AS branch_id \
          FROM users u LEFT JOIN roles r ON r.id = u.role_id \
