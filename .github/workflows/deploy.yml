@@ -164,7 +164,9 @@ jobs:
 
       - name: Build & push image
         run: |
-          docker build -t ghcr.io/irvanmhndra/nexpos-rust:latest backend
+          # The commit goes on the image, so the server can show which one runs.
+          docker build --label org.opencontainers.image.revision=${{ github.sha }} \
+            -t ghcr.io/irvanmhndra/nexpos-rust:latest backend
           docker push ghcr.io/irvanmhndra/nexpos-rust:latest
 
       # The compose file and the migrations go from the repo to the server, so
