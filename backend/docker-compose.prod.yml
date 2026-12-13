@@ -1,24 +1,63 @@
-# The Rust API in production, next to the Go API. Shipped from the repo on every
-# deploy; don't hand-edit the copy on the server.
+# Production stack for nexpos, shipped from the repo on every deploy: the
+# workflow overwrites ~/nexpos/docker-compose.yml with this file. Don't hand-edit
+# the copy on the server; change it here and push. Secrets live only in
+# ~/nexpos/.env on the server.
 #
-# It takes no traffic until nginx points at it (see "Cutover" in README.md): the
-# port is on localhost only. It shares ~/nexpos/.env and the database with Go.
-name: nexpos-rust
+# The API is the Rust server. It took over the Go API's service, container name
+# and port, so nginx (proxy_pass localhost:8080) didn't change. The project name,
+# the postgres service and its volume are the ones the Go stack created: keep
+# them, or the database volume is no longer found.
+name: nexpos
 
 services:
-  nexpos-rust:
-    image: ghcr.io/irvanmhndra/nexpos-rust:latest
-    container_name: nexpos_rust
+  postgres:
+    image: postgres:18-alpine
+    container_name: nexpos_db
     restart: unless-stopped
-    env_file: ../nexpos/.env
     environment:
-      SERVER_PORT: "8090"
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    # Localhost only: the API reaches the DB over the Docker network, and people
+    # reach it through an SSH tunnel (ssh -L 5432:127.0.0.1:5432 <server>).
     ports:
-      - "127.0.0.1:8090:8090"
-    networks:
-      - nexpos
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - nexpos_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
-networks:
-  nexpos:
-    name: nexpos_default
-    external: true
+  nexpos-api:
+    image: ghcr.io/irvanmhndra/nexpos-rust:latest
+    container_name: nexpos_api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Where nginx sends traffic; set here so the .env can't move it.
+      SERVER_PORT: "8080"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-shot: `docker compose run --rm migrate` applies ./migrations (shipped by
+  # the deploy from backend-go/migrations). Not started by `up`.
+  migrate:
+    image: migrate/migrate:v4.19.1
+    profiles: [migrate]
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      - up
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  nexpos_pgdata:

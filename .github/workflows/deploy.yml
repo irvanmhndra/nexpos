@@ -34,147 +34,6 @@ jobs:
               - 'frontend/**'
               - '.github/workflows/deploy.yml'
 
-  # ==================== Backend ====================
-
-  go-lint:
-    name: "Go: golangci-lint"
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.10'
-          cache-dependency-path: backend-go/go.sum
-      - uses: golangci/golangci-lint-action@v7
-        with:
-          version: v2.11.3
-          working-directory: backend-go
-          args: --timeout=5m
-
-  go-test:
-    name: "Go: unit & integration"
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend-go
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.10'
-          cache-dependency-path: backend-go/go.sum
-      - name: Run all tests with coverage
-        run: go test -v -race -timeout 300s -coverprofile=coverage.out -covermode=atomic -coverpkg=./internal/... ./...
-      - name: Check coverage >= 50%
-        run: |
-          COVERAGE=$(go tool cover -func=coverage.out | grep "^total:" | awk '{print $3}' | tr -d '%')
-          echo "Combined coverage: ${COVERAGE}%"
-          awk -v cov="$COVERAGE" 'BEGIN {
-            if (cov+0 < 50) {
-              print "Coverage " cov "% is below 50% minimum"; exit 1
-            }
-            print "Coverage " cov "% meets 50% minimum"
-          }'
-
-  go-vulncheck:
-    name: "Go: govulncheck"
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend-go
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.10'
-          cache-dependency-path: backend-go/go.sum
-      - run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          govulncheck ./...
-
-  go-gosec:
-    name: "Go: gosec"
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend-go
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.10'
-          cache-dependency-path: backend-go/go.sum
-      - run: |
-          go install github.com/securego/gosec/v2/cmd/gosec@latest
-          gosec ./...
-
-  go-deploy:
-    name: "Go: deploy"
-    needs: [go-lint, go-test, go-vulncheck, go-gosec]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Login to GHCR
-        run: |
-          echo ${{ secrets.GITHUB_TOKEN }} | \
-            docker login ghcr.io -u ${{ github.actor }} --password-stdin
-
-      - name: Build & push image
-        run: |
-          docker build -t ghcr.io/irvanmhndra/nexpos-go:latest backend-go
-          docker push ghcr.io/irvanmhndra/nexpos-go:latest
-
-      # Ship the compose file from the repo → the server, so the repo stays the
-      # single source of truth. It only copies the compose file — never .env.
-      - name: Copy compose file to VPS
-        uses: appleboy/scp-action@v1
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: "backend-go/docker-compose.prod.yml"
-          strip_components: 1
-          target: "~/nexpos"
-
-      - name: Deploy to VPS
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          # Migrate with the NEW image before switching to it, so no request hits
-          # code that expects a schema the database doesn't have yet.
-          # set -e: if the migration fails, the old container keeps serving.
-          script: |
-            set -e
-            cd ~/nexpos
-            cp docker-compose.prod.yml docker-compose.yml
-            docker compose pull nexpos-api
-            docker compose run --rm nexpos-api sh -c '/app/migrate -path /app/migrations -database "postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB?sslmode=$POSTGRES_SSLMODE" up'
-            echo "✅ Migrations applied: $(date)"
-            docker compose up -d --remove-orphans
-            docker image prune -af
-            echo "✅ Stack deployed: $(date)"
-
-  # ==================== Rust API (backend/) ====================
-  # Serves every route, but takes no traffic until nginx points at it: it runs
-  # next to the Go API on 127.0.0.1:8090 (see backend/docker-compose.prod.yml and
-  # "Cutover" in backend/README.md). It must stay wire-compatible with Go: the
-  # conformance job runs the whole Go integration suite against it, with no Go
-  # upstream to fall back on.
-
   rust-check:
     name: "Rust: fmt, clippy, test"
     needs: changes
@@ -278,9 +137,19 @@ jobs:
         if: failure()
         run: cat backend/server.log /tmp/go.log
 
-  rust-deploy:
-    name: "Rust: deploy next to Go"
-    needs: [rust-check, rust-conformance]
+  # ==================== Deploy ====================
+  # The API in production is the Rust server; the Go API isn't shipped any more.
+  # backend-go/ stays for its migrations and the integration suite the
+  # conformance job runs against Rust.
+
+  deploy:
+    name: "Deploy API"
+    needs: [changes, rust-check, rust-conformance]
+    if: >-
+      always() &&
+      (needs.changes.outputs.rust == 'true' || needs.changes.outputs.go == 'true') &&
+      needs.rust-conformance.result == 'success' &&
+      (needs.rust-check.result == 'success' || needs.rust-check.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -298,45 +167,51 @@ jobs:
           docker build -t ghcr.io/irvanmhndra/nexpos-rust:latest backend
           docker push ghcr.io/irvanmhndra/nexpos-rust:latest
 
-      - name: Copy compose file to VPS
+      # The compose file and the migrations go from the repo to the server, so
+      # the repo stays the single source of truth. Never .env.
+      - name: Copy compose file and migrations to VPS
         uses: appleboy/scp-action@v1
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "backend/docker-compose.prod.yml"
+          source: "backend/docker-compose.prod.yml,backend-go/migrations"
           strip_components: 1
-          target: "~/nexpos-rust"
+          target: "~/nexpos"
 
-      # Its own compose project: the Go deploy's --remove-orphans must not touch it,
-      # and a failure here must not touch Go. It joins Go's network for the database.
-      # Migrations stay with the Go deploy until Go is removed.
       - name: Deploy to VPS
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          # Migrate before switching, so no request hits code that expects a
+          # schema the database doesn't have yet. set -e: if the migration fails,
+          # the running API keeps serving.
           script: |
             set -e
-            cd ~/nexpos-rust
+            cd ~/nexpos
             cp docker-compose.prod.yml docker-compose.yml
-            docker compose pull nexpos-rust
+            docker compose pull nexpos-api migrate
+            docker compose run --rm migrate
+            echo "✅ Migrations applied: $(date)"
+            # The Rust API used to run beside Go as its own project; this stack
+            # replaces it.
+            if [ -d ~/nexpos-rust ]; then (cd ~/nexpos-rust && docker compose down) || true; fi
             docker compose up -d --remove-orphans
             for i in $(seq 1 30); do
-              curl -sf http://127.0.0.1:8090/health/ready && break
-              [ "$i" = 30 ] && { docker compose logs --tail=50 nexpos-rust; exit 1; }
+              curl -sf http://127.0.0.1:8080/health/ready > /dev/null && break
+              [ "$i" = 30 ] && { docker compose logs --tail=50 nexpos-api; exit 1; }
               sleep 2
             done
-            echo "✅ Rust API up on 127.0.0.1:8090: $(date)"
-
-  # ==================== Frontend ====================
+            docker image prune -af
+            echo "✅ API deployed: $(date)"
 
   # Waits for the backend so a push that changes both never ships a frontend
   # against an API that isn't deployed yet. Skipped if any backend job failed.
   frontend-deploy:
     name: "Frontend: build & deploy"
-    needs: [changes, go-lint, go-test, go-vulncheck, go-gosec, go-deploy]
+    needs: [changes, rust-check, rust-conformance, deploy]
     if: >-
       always() &&
       needs.changes.outputs.frontend == 'true' &&

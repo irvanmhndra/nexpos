@@ -4,8 +4,8 @@ Multi-tenant POS SaaS. One repo, two sides:
 
 | Folder | What | Deploys to |
 |---|---|---|
-| `backend/` | **Rust API** (axum, sqlx): the rewrite. It serves every route and takes traffic at the cutover; see "Cutover" in `backend/README.md` | `ghcr.io/irvanmhndra/nexpos-rust` → `~/nexpos-rust` on the VPS → `127.0.0.1:8090`, no traffic yet |
-| `backend-go/` | Go API (Echo v5, sqlx, Postgres), formerly `nexpos-api`. It serves production until the cutover and owns the migrations | `ghcr.io/irvanmhndra/nexpos-go` → `~/nexpos` on the VPS → `https://api.nexpos.irvanmahendra.com` |
+| `backend/` | **Rust API** (axum, sqlx): the API in production | `ghcr.io/irvanmhndra/nexpos-rust` → `~/nexpos` on the VPS → `https://api.nexpos.irvanmahendra.com` |
+| `backend-go/` | The retired Go API (Echo v5), formerly `nexpos-api`. Kept for its migrations, which production still applies, and its integration suite, which checks the Rust API | not deployed |
 | `frontend/` | React web app (Vite, TanStack Query), formerly `nexpos-web` | static `dist/` → `/var/www/nexpos-web/` on the VPS |
 
 The Rust API must answer exactly like the Go one. The Go integration suite checks this: `just conformance <url> '<tests>'` runs it against a running server.
@@ -26,8 +26,7 @@ just dev-web    # web on :5173
 ## CI/CD
 
 - `.github/workflows/deploy.yml` runs on push to `main` and builds only the parts that changed:
-  - **Go API** (`backend-go/`): lint, test, govulncheck and gosec, then image, compose, migrate and swap.
-  - **Rust API** (`backend/`): fmt, clippy and tests; conformance (the Go suite against the Rust server); then image, compose and start next to Go, with no traffic.
-  - **Frontend:** build and deploy. It waits for the Go API and is skipped if any Go job failed.
+  - **API** (`backend/`): fmt, clippy and tests; conformance (the Go suite against the Rust server); then image, compose, migrations and swap.
+  - **Frontend:** build and deploy. It waits for the API deploy and is skipped if any API job failed.
 - `.github/workflows/pr-check.yml` runs the same checks on pull requests.
 - Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`.

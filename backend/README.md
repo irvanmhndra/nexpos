@@ -1,6 +1,6 @@
 # nexpos Rust API
 
-The rewrite of `../backend-go`. It serves all 105 routes and runs in production next to the Go API, without traffic until the cutover below. Plan: `../backend-go/docs/rust-rewrite-plan.md`.
+The rewrite of `../backend-go`, and the API in production since the Go API was retired (see Production below). Plan: `../backend-go/docs/rust-rewrite-plan.md`.
 
 ## Rules
 
@@ -56,15 +56,15 @@ Timestamps are rendered like Go's `time.Time` in the database's TimeZone. sqlx s
 
 Go quirks kept on purpose, because the web app sees them: `"<X> not found not found"` messages, pagination `count` always 0, an empty-string optional email failing validation, a refund leaving the order's `payment_status` as it was, a purchase order going to the session's branch rather than `branch_id` in the body, and only the complete endpoint saving a receipt (auto-completing doesn't).
 
-## Cutover
+## Production
 
-Each push to `main` deploys this next to Go on `127.0.0.1:8090` (`docker-compose.prod.yml`, project `nexpos-rust`, sharing `~/nexpos/.env` and the database). Nginx still sends everything to Go.
+`docker-compose.prod.yml` is the whole production stack (project `nexpos` in `~/nexpos` on the VPS): Postgres, this API, and a one-shot `migrate` service (`migrate/migrate`, applying `backend-go/migrations`). The API took over the Go API's service name, container (`nexpos_api`) and port (`127.0.0.1:8080`), so nginx didn't change. The deploy job copies the compose file and the migrations, runs `docker compose run --rm migrate`, then `up -d`, and fails unless `/health/ready` answers.
 
-1. On the server, check it against production data without affecting it: `curl -s 127.0.0.1:8090/health/ready`, then sign in and read a few lists with a real account.
-2. In `/etc/nginx/sites-available/nexpos`, change the `api.nexpos.irvanmahendra.com` `proxy_pass` from `http://localhost:8080` to `http://localhost:8090`, then `nginx -t && systemctl reload nginx`. Sessions carry over, since both backends share them.
-3. To go back, restore the port and reload. Both backends read and write the same schema, so nothing needs migrating either way.
+Which backend answers: `curl -s -o /dev/null -w '%{http_code}\n' -X PATCH https://api.nexpos.irvanmahendra.com/api/v1/branches` is `405` from Rust (`401` from Go).
 
-The Go deploy keeps applying migrations until Go is removed. After two quiet weeks, delete `backend-go/` except what migrations and the test suite need, and move migrations here.
+To go back to Go in an emergency, on the server: set the `nexpos-api` image in `~/nexpos/docker-compose.yml` to `ghcr.io/irvanmhndra/nexpos-go:latest` and `docker compose up -d nexpos-api`. Both read the same schema. The next deploy puts Rust back.
+
+`backend-go/` stays for now for its migrations and for the integration suite, which the conformance job runs against this server; it is not built or deployed. Moving the migrations here and deleting it is the last step.
 
 ## Commands
 
