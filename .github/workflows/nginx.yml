@@ -1,0 +1,44 @@
+name: nginx
+
+# Installs ops/nginx.conf as the nginx site "nexpos" on the VPS. Separate from the
+# app deploy: it runs only when the config changes, or by hand.
+#
+# On the server, install-nginx-site (from the vps repo) copies the file into
+# /etc/nginx/sites-available, runs nginx -t, and reloads only if the whole
+# configuration passes; otherwise the previous version stays.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ops/nginx.conf
+      - .github/workflows/nginx.yml
+  workflow_dispatch:
+
+concurrency:
+  group: nginx-nexpos
+  cancel-in-progress: false
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Copy the config to the VPS
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: ops/nginx.conf
+          strip_components: 1
+          target: "~/nexpos"
+
+      - name: Install it (nginx -t first)
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: sudo -n /usr/local/bin/install-nginx-site nexpos

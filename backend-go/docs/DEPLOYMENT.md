@@ -60,54 +60,21 @@ docker compose up -d
 
 ---
 
-## 2. Nginx Config (as root)
+## 2. Nginx and HTTPS
+
+The nginx site lives in the repo as `ops/nginx.conf`; never edit it on the server. The `nginx` workflow installs it whenever it changes on `main` (or on demand: Actions → nginx → Run workflow), through `install-nginx-site`, which runs `nginx -t` and keeps the previous version if the check fails. The shared pieces (security headers, gzip, the sign-in rate limit, HTTP→HTTPS) come from the `vps` repo.
+
+On a fresh server, get the certificate first, since the config names it (as root):
 
 ```bash
-tee /etc/nginx/sites-available/nexpos > /dev/null <<'EOF'
-# nexpos-web
-server {
-    listen 80;
-    server_name nexpos.irvanmahendra.com;
-
-    root /var/www/nexpos-web;
-    index index.html;
-
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-}
-
-# nexpos-api
-server {
-    listen 80;
-    server_name api.nexpos.irvanmahendra.com;
-
-    location / {
-        proxy_pass http://localhost:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-EOF
-
-ln -s /etc/nginx/sites-available/nexpos /etc/nginx/sites-enabled/nexpos
-nginx -t && systemctl reload nginx
+certbot certonly --nginx -d nexpos.irvanmahendra.com -d api.nexpos.irvanmahendra.com
 ```
+
+Then run the `nginx` workflow. certbot only renews from then on.
 
 ---
 
-## 3. HTTPS with Certbot (as root)
-
-```bash
-certbot --nginx -d nexpos.irvanmahendra.com -d api.nexpos.irvanmahendra.com
-```
-
----
-
-## 4. GitHub Actions Secrets
+## 3. GitHub Actions Secrets
 
 Add to **both** repos (Settings → Secrets → Actions):
 
@@ -120,7 +87,7 @@ Add to **both** repos (Settings → Secrets → Actions):
 
 ---
 
-## 5. DNS Records
+## 4. DNS Records
 
 ```
 nexpos.irvanmahendra.com     A   <VPS_IP>
