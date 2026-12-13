@@ -12,35 +12,14 @@ use axum::{
 use http_body_util::BodyExt;
 use nexpos_http::{AppState, platform::ensure_admin};
 use serde_json::{Value, json};
-use sqlx::{
-    PgPool,
-    postgres::{PgConnectOptions, PgPoolOptions},
-};
+use sqlx::PgPool;
 use tower::ServiceExt;
+
+mod common;
 
 const ADMIN_EMAIL: &str = "admin@platform.test";
 const ADMIN_PASSWORD: &str = "admin-password-for-tests";
 const SUPPORT_PASSWORD: &str = "support-password-for-tests";
-
-async fn migrate(db: &PgPool) {
-    let dir = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../backend-go/migrations"
-    );
-    let mut files: Vec<_> = std::fs::read_dir(dir)
-        .expect("migrations directory")
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.to_string_lossy().ends_with(".up.sql"))
-        .collect();
-    files.sort();
-    for file in files {
-        let sql = std::fs::read_to_string(&file).unwrap();
-        sqlx::raw_sql(&sql)
-            .execute(db)
-            .await
-            .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-    }
-}
 
 async fn call(
     app: &Router,
@@ -517,38 +496,5 @@ fn body_id(body: &Value) -> i64 {
 
 #[tokio::test]
 async fn platform_panel() {
-    let Ok(url) = std::env::var("DATABASE_URL") else {
-        eprintln!("skipped: set DATABASE_URL to run the platform panel tests");
-        return;
-    };
-    let name = format!("nexpos_platform_it_{}", std::process::id());
-    let server = PgPool::connect(&url).await.expect("connect DATABASE_URL");
-    sqlx::query(&format!("CREATE DATABASE {name}"))
-        .execute(&server)
-        .await
-        .expect("create the throwaway database");
-
-    let options: PgConnectOptions = url.parse().unwrap();
-    let db = PgPoolOptions::new()
-        .connect_with(options.database(&name))
-        .await
-        .unwrap();
-    // In a task, so a failed assertion still reaches the cleanup below.
-    let outcome = tokio::spawn({
-        let db = db.clone();
-        async move {
-            migrate(&db).await;
-            scenario(db).await;
-        }
-    })
-    .await;
-
-    db.close().await;
-    sqlx::query(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
-        .execute(&server)
-        .await
-        .expect("drop the throwaway database");
-    if let Err(err) = outcome {
-        std::panic::resume_unwind(err.into_panic());
-    }
+    common::with_database("nexpos_platform_it", scenario).await;
 }
