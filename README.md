@@ -8,7 +8,7 @@ Multi-tenant POS SaaS. One repo, two sides:
 | `backend-go/` | The retired Go API (Echo v5), formerly `nexpos-api`. Kept for its migrations, which production still applies, and its integration suite, which checks the Rust API | not deployed |
 | `frontend/` | React web app (Vite, TanStack Query), formerly `nexpos-web` | static `dist/` → `/var/www/nexpos-web/` on the VPS |
 
-The Rust API must answer exactly like the Go one. The Go integration suite checks this: `just conformance <url> '<tests>'` runs it against a running server.
+The Rust API replaced the Go one in December 2026; before and after, measured on production: [`backend/docs/go-vs-rust-benchmark.md`](backend/docs/go-vs-rust-benchmark.md). The Rust API must answer exactly like the Go one. The Go integration suite checks this: `just conformance <url> '<tests>'` runs it against a running server.
 
 History of both old repos is preserved (`git log -- backend-go/…` and `git blame` work as before). The Go module path is still `github.com/irvanmhndra/nexpos-api`.
 

@@ -58,6 +58,9 @@ Go quirks kept on purpose, because the web app sees them: `"<X> not found not fo
 
 ## Production
 
+How it compares with the Go API it replaced, measured on production: [`docs/go-vs-rust-benchmark.md`](docs/go-vs-rust-benchmark.md) (same answers on 40 of 40 endpoints, 1.5× to 3.1× the throughput).
+
+
 `docker-compose.prod.yml` is the whole production stack (project `nexpos` in `~/nexpos` on the VPS): Postgres, this API, and a one-shot `migrate` service (`migrate/migrate`, applying `backend-go/migrations`). The API took over the Go API's service name, container (`nexpos_api`) and port (`127.0.0.1:8080`), so nginx didn't change. The deploy job copies the compose file and the migrations, runs `docker compose run --rm migrate`, then `up -d`, and fails unless `/health/ready` answers.
 
 Which backend answers: `curl -s -o /dev/null -w '%{http_code}\n' -X PATCH https://api.nexpos.irvanmahendra.com/api/v1/branches` is `405` from Rust (`401` from Go).
