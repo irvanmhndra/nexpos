@@ -21,8 +21,6 @@ struct Config {
     production: bool,
     db: PgConnectOptions,
     auth: AuthConfig,
-    /// The Go API that serves every route not ported yet (`GO_UPSTREAM_URL`).
-    upstream: Option<String>,
     /// The database's TimeZone (`DB_TIMEZONE`, IANA name, default UTC). Go shows
     /// timestamps in it, so Rust does too.
     timezone: chrono_tz::Tz,
@@ -73,7 +71,6 @@ impl Config {
             production: var("SERVER_ENV", "development") == "production",
             db,
             auth,
-            upstream: env::var("GO_UPSTREAM_URL").ok().filter(|v| !v.is_empty()),
             storage: StorageConfig::complete(
                 var("R2_BUCKET", ""),
                 var("R2_ENDPOINT", ""),
@@ -144,10 +141,6 @@ async fn main() -> anyhow::Result<()> {
     }
     if let Some(storage) = config.storage {
         state = state.with_storage(Storage::new(storage)?);
-    }
-    if let Some(upstream) = &config.upstream {
-        tracing::info!(%upstream, "forwarding routes not ported yet to the Go API");
-        state = state.with_upstream(upstream);
     }
 
     // Connect info gives handlers the peer address, stored on sessions like Go does.

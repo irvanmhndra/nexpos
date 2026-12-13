@@ -9,8 +9,6 @@ use crate::storage::Storage;
 pub struct AppState {
     pub db: PgPool,
     pub auth: AuthConfig,
-    /// The Go API. Routes Rust doesn't serve yet are forwarded there (strangler).
-    pub upstream: Option<Upstream>,
     /// Cloudflare R2, when configured. Without it uploads are refused.
     pub storage: Option<Arc<Storage>>,
 }
@@ -20,7 +18,6 @@ impl AppState {
         Self {
             db,
             auth: AuthConfig::default(),
-            upstream: None,
             storage: None,
         }
     }
@@ -32,14 +29,6 @@ impl AppState {
 
     pub fn with_storage(mut self, storage: Storage) -> Self {
         self.storage = Some(Arc::new(storage));
-        self
-    }
-
-    pub fn with_upstream(mut self, base_url: &str) -> Self {
-        self.upstream = Some(Upstream {
-            base_url: base_url.trim_end_matches('/').to_owned(),
-            client: reqwest::Client::new(),
-        });
         self
     }
 }
@@ -59,10 +48,4 @@ impl Default for AuthConfig {
             refresh_ttl: Duration::from_secs(7 * 24 * 3600),
         }
     }
-}
-
-#[derive(Clone)]
-pub struct Upstream {
-    pub base_url: String,
-    pub client: reqwest::Client,
 }

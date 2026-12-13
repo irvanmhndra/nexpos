@@ -19,7 +19,6 @@ pub mod params;
 pub mod platform;
 mod products;
 mod promotions;
-mod proxy;
 mod purchase_orders;
 mod reports;
 mod shifts;
@@ -55,8 +54,8 @@ const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 /// Matches nginx's `client_max_body_size 15m` in front of the API.
 const BODY_LIMIT: usize = 15 * 1024 * 1024;
 
-/// The whole API. Paths Rust doesn't serve go to the Go API when an upstream is
-/// configured, and otherwise get Echo's JSON 404; wrong methods get Echo's 405.
+/// The whole API. Unknown paths get Echo's JSON 404 and wrong methods its 405,
+/// as the Go API answered.
 pub fn app(state: AppState) -> Router {
     Router::new()
         .merge(health::router())
@@ -79,7 +78,7 @@ pub fn app(state: AppState) -> Router {
         .merge(stock_opnames::router())
         .merge(daily_settlements::router())
         .merge(platform::router())
-        .fallback(proxy::fallback)
+        .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .with_state(state)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
@@ -112,6 +111,10 @@ fn cors() -> CorsLayer {
             header::CONTENT_TYPE,
             REQUEST_ID,
         ])
+}
+
+async fn not_found() -> Response {
+    envelope::failure(StatusCode::NOT_FOUND, "Not Found", "Not Found", None)
 }
 
 async fn method_not_allowed() -> Response {

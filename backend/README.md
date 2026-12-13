@@ -5,7 +5,6 @@ The rewrite of `../backend-go`, and the API in production since the Go API was r
 ## Rules
 
 - **Wire-compatible.** Same routes, the same JSON envelope (`crates/http/src/envelope.rs`), the same error codes (`crates/http/src/error.rs`), and the same status codes. The web app must not notice which backend answered.
-- **Nothing left to forward.** `GO_UPSTREAM_URL` (`crates/http/src/proxy.rs`) forwarded routes not ported yet while groups moved over. It is unset everywhere now and goes away with the Go code.
 - **Migrations are plain SQL in `../backend-go/migrations`.** Production applies them with `migrate/migrate` before each deploy (see Production). Add new ones there, numbered after the last, with an up and a down file, until they move into this folder.
 - **Done means conformant.** The whole Go integration suite passes against this server alone:
 
@@ -21,8 +20,8 @@ The rewrite of `../backend-go`, and the API in production since the Go API was r
 |---|---|
 | `crates/domain` | pure rules: session tokens, bcrypt (Go's `$2a$` format), company codes |
 | `crates/db` | sqlx queries on the Go schema |
-| `crates/http` | routers, envelope, `AppError`, extractors (`JsonBody`, `Validator`, `AuthUser`, `ClientInfo`, `QueryParams`, `RawId`) that fail exactly like Echo + go-playground + strconv, Go-style timestamps, the Go fallback proxy, middleware |
-| `crates/server` | binary: env config (same `POSTGRES_*` and `JWT_*_EXPIRES_*` as Go, `SERVER_PORT` default 8090, `GO_UPSTREAM_URL`, `DB_TIMEZONE`), pool, tracing, graceful shutdown |
+| `crates/http` | routers, envelope, `AppError`, extractors (`JsonBody`, `Validator`, `AuthUser`, `ClientInfo`, `QueryParams`, `RawId`) that fail exactly like Echo + go-playground + strconv, Go-style timestamps, middleware |
+| `crates/server` | binary: env config (same `POSTGRES_*` and `JWT_*_EXPIRES_*` as Go, `SERVER_PORT` default 8090, `DB_TIMEZONE`), pool, tracing, graceful shutdown |
 
 ## Ported
 
