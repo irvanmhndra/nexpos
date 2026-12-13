@@ -1,6 +1,9 @@
 import { useState } from 'react';
+import toast from 'react-hot-toast';
 import { Button, Icon } from '@/components/ui';
 import { useThemeStore } from '@/store/themeStore';
+import { authService } from '@/services/authService';
+import { getApiErrorMessage } from '@/utils/apiError';
 
 type DateFormat = 'DD/MM/YYYY' | 'YYYY-MM-DD' | 'MM/DD/YYYY';
 
@@ -31,12 +34,17 @@ export function GeneralSettings() {
   };
 
   const handleChangePassword = async () => {
-    if (!passwords.current || !passwords.new || !passwords.confirm) return;
-    if (passwords.new !== passwords.confirm) return;
+    if (!passwords.current || passwords.new.length < 8 || passwords.new !== passwords.confirm) return;
     setIsChangingPassword(true);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setIsChangingPassword(false);
-    setPasswords({ current: '', new: '', confirm: '' });
+    try {
+      await authService.changePassword(passwords.current, passwords.new);
+      setPasswords({ current: '', new: '', confirm: '' });
+      toast.success('Kata sandi diperbarui. Perangkat lain sudah dikeluarkan.');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Gagal memperbarui kata sandi'));
+    } finally {
+      setIsChangingPassword(false);
+    }
   };
 
   const themeOptions = [
@@ -266,6 +274,7 @@ export function GeneralSettings() {
                   value={passwords.new}
                   onChange={e => setPasswords(p => ({ ...p, new: e.target.value }))}
                   placeholder="Minimal 8 karakter"
+                  minLength={8}
                   className="w-full rounded-lg border border-border-light dark:border-gray-600 bg-white dark:bg-card-dark text-text-main dark:text-white focus:border-primary focus:ring-1 focus:ring-primary h-12 px-4 pr-12 text-base placeholder:text-text-sub dark:placeholder:text-gray-500"
                 />
                 <button
@@ -276,6 +285,9 @@ export function GeneralSettings() {
                   <Icon name={showPasswords.new ? 'visibility_off' : 'visibility'} size={20} />
                 </button>
               </div>
+              {passwords.new && passwords.new.length < 8 && (
+                <p className="text-xs text-red-500 dark:text-red-400">Minimal 8 karakter</p>
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <label className="text-sm font-bold text-text-main dark:text-gray-200">
@@ -316,7 +328,7 @@ export function GeneralSettings() {
             disabled={
               isChangingPassword ||
               !passwords.current ||
-              !passwords.new ||
+              passwords.new.length < 8 ||
               !passwords.confirm ||
               passwords.new !== passwords.confirm
             }

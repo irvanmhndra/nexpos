@@ -28,9 +28,7 @@ export function LoginPage() {
     } catch (err) {
       const code = (err as { code?: string }).code;
       setError(
-        code === 'COMPANY_SUSPENDED'
-          ? messageForCode(code, '')
-          : 'Email atau password salah. Silakan periksa kembali kredensial Anda.'
+        messageForCode(code, 'Email atau password salah. Silakan periksa kembali kredensial Anda.')
       );
     } finally {
       setIsLoading(false);
@@ -95,12 +93,12 @@ export function LoginPage() {
             checked={remember}
             onChange={e => setRemember(e.target.checked)}
           />
-          <a
-            href="#"
+          <Link
+            to="/forgot-password"
             className="text-sm font-bold text-primary hover:text-blue-600 transition-colors"
           >
             Lupa Kata Sandi?
-          </a>
+          </Link>
         </div>
 
         <Button
