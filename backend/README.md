@@ -6,7 +6,7 @@ The rewrite of `../backend-go`, and the API in production since the Go API was r
 
 - **Wire-compatible.** Same routes, the same JSON envelope (`crates/http/src/envelope.rs`), the same error codes (`crates/http/src/error.rs`), and the same status codes. The web app must not notice which backend answered.
 - **Nothing left to forward.** `GO_UPSTREAM_URL` (`crates/http/src/proxy.rs`) forwarded routes not ported yet while groups moved over. It is unset everywhere now and goes away with the Go code.
-- **Same database, no migrations here.** The Go API owns the migrations until the cutover. This side only reads and writes the existing schema.
+- **Migrations are plain SQL in `../backend-go/migrations`.** Production applies them with `migrate/migrate` before each deploy (see Production). Add new ones there, numbered after the last, with an up and a down file, until they move into this folder.
 - **Done means conformant.** The whole Go integration suite passes against this server alone:
 
   ```bash
@@ -55,6 +55,27 @@ Sessions and passwords are interchangeable with Go: a token or account made by o
 Timestamps are rendered like Go's `time.Time` in the database's TimeZone. sqlx starts sessions in UTC, so set `DB_TIMEZONE` (IANA name, default `UTC`, which is what production uses) to the database's zone; locally that is usually `Asia/Jakarta`. It sets each session's time zone, which reports depend on, and the zone timestamps are shown in.
 
 Go quirks kept on purpose, because the web app sees them: `"<X> not found not found"` messages, pagination `count` always 0, an empty-string optional email failing validation, a refund leaving the order's `payment_status` as it was, a purchase order going to the session's branch rather than `branch_id` in the body, and only the complete endpoint saving a receipt (auto-completing doesn't).
+
+## Platform panel
+
+`/api/platform/v1` (`crates/http/src/platform.rs`) is for the internal team, so support work goes through the application instead of the database. It is part of the API in production; the retired Go API never had it.
+
+| Route | What | Who |
+|---|---|---|
+| `POST /auth/login`, `/auth/logout`, `GET /auth/me` | staff accounts and tokens of their own (8 hours, no refresh; 5 wrong passwords lock for 15 minutes) | anyone |
+| `GET /companies`, `/companies/{id}` | every company with users, branches, 30-day orders and revenue, last order | all roles |
+| `POST /companies/{id}/suspend`, `/activate` | sets `companies.is_active`; a suspended company can't sign in and its sessions stop | admin, ops |
+| `POST /companies/{id}/support-session` | a 30-minute tenant token as the company's owner, read-only, for the ordinary web app | all roles |
+| `GET /audit-logs` | who did what, to which company, why, and what changed | all roles |
+| `GET`/`POST /staff`, `PUT /staff/{id}` | staff accounts, roles, and which companies each may see | admin |
+
+Rules: every read is limited to the companies a staff member may see (others answer 404); every write needs a `reason` and writes its audit line in the same transaction; staff and tenant tokens live in different tables and are not accepted by each other's routes.
+
+The web UI is at `/platform` in the frontend (`frontend/src/platform/`): its own sign-in, the company list and detail, suspend and reactivate, support sessions (the ordinary app in a new tab, with a read-only banner), the audit log, and staff accounts for admins.
+
+The first admin comes from `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` in the environment, created at startup if no account has that email. Remove the password from the environment afterwards. Not built yet: 2FA, and write actions on tenant data (corrections go through tenant accounts for now).
+
+Tests: `crates/http/tests/platform.rs`, which needs `DATABASE_URL` and runs in a throwaway database.
 
 ## Production
 
