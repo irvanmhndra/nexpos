@@ -113,6 +113,33 @@ impl AppError {
         }
     }
 
+    /// Too many failed sign-ins; the client should wait before trying again.
+    pub fn too_many_attempts() -> Self {
+        Self::Coded {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            code: "TOO_MANY_ATTEMPTS",
+            message: "too many failed attempts, try again later".into(),
+        }
+    }
+
+    /// A password reset link that is unknown, expired, or already used.
+    pub fn invalid_reset_token() -> Self {
+        Self::Coded {
+            status: StatusCode::BAD_REQUEST,
+            code: "INVALID_RESET_TOKEN",
+            message: "this reset link is invalid or has expired".into(),
+        }
+    }
+
+    /// Not 401: the caller is signed in, only the confirmation was wrong.
+    pub fn wrong_current_password() -> Self {
+        Self::Coded {
+            status: StatusCode::BAD_REQUEST,
+            code: "INVALID_CURRENT_PASSWORD",
+            message: "current password is incorrect".into(),
+        }
+    }
+
     pub fn status(&self) -> StatusCode {
         match self {
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,

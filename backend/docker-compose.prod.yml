@@ -38,6 +38,13 @@ services:
     environment:
       # Where nginx sends traffic; set here so the .env can't move it.
       SERVER_PORT: "8080"
+      # nginx sets X-Real-IP; without it every client looks like the proxy and
+      # sign-in throttling would count all users as one.
+      TRUST_PROXY: "true"
+      # Links in emails (password reset) point here.
+      APP_URL: https://nexpos.irvanmahendra.com
+      # Email: SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD and MAIL_FROM
+      # go in .env. Without SMTP_HOST, emails are only logged.
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

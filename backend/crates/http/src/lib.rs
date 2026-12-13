@@ -13,6 +13,7 @@ mod expenses;
 pub mod extract;
 mod health;
 mod inventory;
+pub mod mail;
 pub mod money;
 mod orders;
 pub mod params;

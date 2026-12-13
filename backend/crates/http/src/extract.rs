@@ -263,9 +263,16 @@ fn is_email(value: &str) -> bool {
     }
 }
 
+static TRUST_PROXY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// `TRUST_PROXY=true`: take the client address from `X-Real-IP`. Set once at startup.
+pub fn set_trust_proxy(trust: bool) {
+    let _ = TRUST_PROXY.set(trust);
+}
+
 /// Where a request came from, stored on the session like Go does.
 pub struct ClientInfo {
-    /// The connection's peer address (Echo's `RealIP` without an IP extractor).
+    /// The client's address: `X-Real-IP` behind a trusted proxy, else the peer.
     pub ip: String,
     pub user_agent: String,
 }
@@ -274,11 +281,26 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientInfo {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        let ip = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|c| c.0.ip().to_string())
-            .unwrap_or_default();
+        // Behind nginx every connection comes from the proxy, so the client's
+        // address is only in `X-Real-IP`. The header is trusted only when the
+        // server is told it sits behind a proxy that sets it.
+        let forwarded = TRUST_PROXY
+            .get()
+            .copied()
+            .unwrap_or(false)
+            .then(|| parts.headers.get("x-real-ip"))
+            .flatten()
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|v| v.parse::<std::net::IpAddr>().is_ok());
+        let ip = match forwarded {
+            Some(ip) => ip.to_owned(),
+            None => parts
+                .extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|c| c.0.ip().to_string())
+                .unwrap_or_default(),
+        };
         let user_agent = parts
             .headers
             .get(header::USER_AGENT)
@@ -292,6 +314,8 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientInfo {
 /// The signed-in user, from `Authorization: Bearer <access token>`.
 #[derive(Debug, Clone, Copy)]
 pub struct AuthUser {
+    /// The session this request was made with.
+    pub session_id: i64,
     pub user_id: i64,
     pub company_id: i64,
     pub branch_id: Option<i64>,
@@ -340,6 +364,7 @@ impl FromRequestParts<AppState> for AuthUser {
         let _ = db::touch_session(&state.db, session.id).await;
 
         Ok(Self {
+            session_id: session.id,
             user_id: session.user_id,
             company_id: session.company_id,
             branch_id: session.branch_id,

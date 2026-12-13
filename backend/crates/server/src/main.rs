@@ -5,6 +5,7 @@ use std::{env, net::SocketAddr, str::FromStr, time::Duration};
 use anyhow::Context;
 use nexpos_http::{
     AppState, AuthConfig,
+    mail::{Mailer, SmtpConfig},
     storage::{Storage, StorageConfig},
 };
 use sqlx::{
@@ -26,6 +27,12 @@ struct Config {
     timezone: chrono_tz::Tz,
     /// Cloudflare R2 (`R2_*`, same variables as Go); uploads are off without it.
     storage: Option<StorageConfig>,
+    /// `SMTP_*` + `MAIL_FROM`; emails only go to the log without `SMTP_HOST`.
+    smtp: Option<SmtpConfig>,
+    /// The web app's address, for links in emails (`APP_URL`).
+    app_url: String,
+    /// `TRUST_PROXY=true` behind nginx: the client address is `X-Real-IP`.
+    trust_proxy: bool,
 }
 
 impl Config {
@@ -78,6 +85,20 @@ impl Config {
                 var("R2_SECRET_ACCESS_KEY", ""),
                 var("R2_PUBLIC_BASE_URL", ""),
             ),
+            smtp: match var("SMTP_HOST", "") {
+                host if host.is_empty() => None,
+                host => Some(SmtpConfig {
+                    host,
+                    port: var("SMTP_PORT", "587")
+                        .parse()
+                        .context("SMTP_PORT must be a port number")?,
+                    username: var("SMTP_USERNAME", ""),
+                    password: var("SMTP_PASSWORD", ""),
+                    from: var("MAIL_FROM", "NexPOS <noreply@localhost>"),
+                }),
+            },
+            app_url: var("APP_URL", "http://localhost:5173"),
+            trust_proxy: var("TRUST_PROXY", "false") == "true",
             timezone: var("DB_TIMEZONE", "UTC")
                 .parse()
                 .map_err(|e| anyhow::anyhow!("invalid DB_TIMEZONE: {e}"))?,
@@ -89,6 +110,7 @@ impl Config {
 async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     nexpos_http::time::set_zone(config.timezone);
+    nexpos_http::extract::set_trust_proxy(config.trust_proxy);
 
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info,tower_http=info"));
@@ -120,7 +142,13 @@ async fn main() -> anyhow::Result<()> {
     let listener = TcpListener::bind(("0.0.0.0", config.port)).await?;
     tracing::info!(port = config.port, "nexpos-server listening");
 
-    let mut state = AppState::new(db.clone()).with_auth(config.auth);
+    let mut state = AppState::new(db.clone())
+        .with_auth(config.auth)
+        .with_app_url(config.app_url);
+    match config.smtp {
+        Some(smtp) => state = state.with_mailer(Mailer::smtp(smtp)?),
+        None => tracing::warn!("SMTP_HOST is not set; emails are logged, not sent"),
+    }
 
     // The first platform admin, so the panel can be signed in to at all. In the
     // background: the database may still be starting.

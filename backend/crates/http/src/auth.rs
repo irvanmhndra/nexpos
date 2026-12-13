@@ -1,6 +1,6 @@
-//! `/api/v1/auth/*`: login, register, refresh, logout. Same requests,
-//! responses, and errors as the Go `AuthHandler`/`AuthService`; sessions are
-//! interchangeable, so a token issued here works on the Go API and vice versa.
+//! `/api/v1/auth/*`: login, register, refresh, logout (same requests,
+//! responses, and errors as the retired Go API), plus password recovery and
+//! change, which Go never had.
 
 use axum::{
     Router,
@@ -16,8 +16,19 @@ use serde::{Deserialize, Serialize};
 use crate::{
     AppError, AppResult, AppState,
     envelope::{Reply, success, success_message},
-    extract::{ClientInfo, JsonBody, Rule, Validator},
+    extract::{AuthUser as Caller, ClientInfo, JsonBody, Rule, Validator},
+    mail,
 };
+
+/// Failed sign-ins are counted over this window.
+const ATTEMPT_WINDOW: chrono::Duration = chrono::Duration::minutes(15);
+/// Per email from one address: stops guessing one account's password.
+const MAX_FAILURES_PER_ACCOUNT: i64 = 5;
+/// Per address over all emails: stops spraying one password across accounts.
+const MAX_FAILURES_PER_ADDRESS: i64 = 30;
+/// How long a reset link works, and how many may be requested per hour.
+const RESET_TOKEN_TTL: chrono::Duration = chrono::Duration::hours(1);
+const MAX_RESETS_PER_HOUR: i64 = 3;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -25,6 +36,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/auth/register", post(register))
         .route("/api/v1/auth/refresh", post(refresh))
         .route("/api/v1/auth/logout", post(logout))
+        .route("/api/v1/auth/forgot-password", post(forgot_password))
+        .route("/api/v1/auth/reset-password", post(reset_password))
+        .route("/api/v1/auth/change-password", post(change_password))
 }
 
 // ============== Requests ==============
@@ -42,6 +56,26 @@ struct RegisterRequest {
     name: Option<String>,
     email: Option<String>,
     password: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ForgotPasswordRequest {
+    email: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ResetPasswordRequest {
+    token: Option<String>,
+    password: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ChangePasswordRequest {
+    current_password: Option<String>,
+    new_password: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -109,12 +143,16 @@ async fn login(
         .field("password", &password, &[Rule::Required])
         .finish()?;
 
-    let user = db::user_by_email(&state.db, &email)
-        .await?
-        .ok_or_else(AppError::invalid_credentials)?;
-    if !verify_password(password, user.password_hash.clone()).await? {
-        return Err(AppError::invalid_credentials());
-    }
+    let key = attempt_key(&email);
+    ensure_not_throttled(&state, &key, &client.ip).await?;
+    let user = match db::user_by_email(&state.db, &email).await? {
+        Some(user) if verify_password(password, user.password_hash.clone()).await? => user,
+        _ => {
+            db::record_failed_login(&state.db, &key, &client.ip).await?;
+            return Err(AppError::invalid_credentials());
+        }
+    };
+    db::clear_failed_logins(&state.db, &key, &client.ip).await?;
     if !user.is_active() {
         return Err(AppError::user_inactive());
     }
@@ -202,6 +240,9 @@ async fn register(
     )
     .await?;
     tx.commit().await?;
+    state
+        .mail
+        .send(mail::welcome(&email, &name, &state.app_url));
 
     let body = tokens.response(AuthUser {
         id: user_id,
@@ -274,7 +315,126 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Reply<()> 
     success_message(StatusCode::OK, "Logged out successfully")
 }
 
+/// Always the same answer, so it can't be used to find out who has an account.
+async fn forgot_password(
+    State(state): State<AppState>,
+    JsonBody(req): JsonBody<ForgotPasswordRequest>,
+) -> AppResult<Reply<()>> {
+    let email = req.email.unwrap_or_default();
+    Validator::new()
+        .field("email", &email, &[Rule::Required, Rule::Email])
+        .finish()?;
+
+    if let Some(user) = db::user_by_email(&state.db, &email).await?
+        && user.is_active()
+        && db::company_is_active(&state.db, user.company_id).await?
+        && db::reset_tokens_since(&state.db, user.id, Utc::now() - chrono::Duration::hours(1))
+            .await?
+            < MAX_RESETS_PER_HOUR
+    {
+        let token = rules::new_token();
+        db::insert_reset_token(
+            &state.db,
+            user.id,
+            &rules::hash_token(&token),
+            Utc::now() + RESET_TOKEN_TTL,
+        )
+        .await?;
+        let link = format!("{}/reset-password?token={token}", state.app_url);
+        state
+            .mail
+            .send(mail::password_reset(&user.email, &user.name, &link));
+    }
+    Ok(success_message(
+        StatusCode::OK,
+        "If the email is registered, a reset link has been sent",
+    ))
+}
+
+/// Sets a new password from an emailed link and signs the user out everywhere.
+async fn reset_password(
+    State(state): State<AppState>,
+    JsonBody(req): JsonBody<ResetPasswordRequest>,
+) -> AppResult<Reply<()>> {
+    let token = req.token.unwrap_or_default();
+    let password = req.password.unwrap_or_default();
+    Validator::new()
+        .field("token", &token, &[Rule::Required])
+        .field("password", &password, &[Rule::Required, Rule::Min(8)])
+        .finish()?;
+
+    let password_hash = hash_password(password).await?;
+    let mut tx = state.db.begin().await?;
+    let user_id = db::claim_reset_token(&mut tx, &rules::hash_token(&token))
+        .await?
+        .ok_or_else(AppError::invalid_reset_token)?;
+    db::set_password(&mut *tx, user_id, &password_hash).await?;
+    db::revoke_user_sessions(&mut *tx, user_id, None).await?;
+    tx.commit().await?;
+
+    if let Some(user) = db::user_by_id(&state.db, user_id).await? {
+        state
+            .mail
+            .send(mail::password_changed(&user.email, &user.name));
+    }
+    Ok(success_message(StatusCode::OK, "Password has been reset"))
+}
+
+/// Changes the caller's password. Other devices are signed out; this one stays.
+async fn change_password(
+    State(state): State<AppState>,
+    caller: Caller,
+    client: ClientInfo,
+    JsonBody(req): JsonBody<ChangePasswordRequest>,
+) -> AppResult<Reply<()>> {
+    let current = req.current_password.unwrap_or_default();
+    let new = req.new_password.unwrap_or_default();
+    Validator::new()
+        .field("current_password", &current, &[Rule::Required])
+        .field("new_password", &new, &[Rule::Required, Rule::Min(8)])
+        .finish()?;
+
+    let user = db::user_by_id(&state.db, caller.user_id)
+        .await?
+        .ok_or_else(|| AppError::unauthorized("unauthorized"))?;
+    // A stolen session must not become a way to guess the password.
+    let key = attempt_key(&user.email);
+    ensure_not_throttled(&state, &key, &client.ip).await?;
+    if !verify_password(current, user.password_hash.clone()).await? {
+        db::record_failed_login(&state.db, &key, &client.ip).await?;
+        return Err(AppError::wrong_current_password());
+    }
+
+    let password_hash = hash_password(new).await?;
+    let mut tx = state.db.begin().await?;
+    db::set_password(&mut *tx, user.id, &password_hash).await?;
+    db::revoke_user_sessions(&mut *tx, user.id, Some(caller.session_id)).await?;
+    tx.commit().await?;
+
+    state
+        .mail
+        .send(mail::password_changed(&user.email, &user.name));
+    Ok(success_message(
+        StatusCode::OK,
+        "Password changed successfully",
+    ))
+}
+
 // ============== Helpers ==============
+
+/// Attempts are counted per email regardless of case or stray spaces.
+fn attempt_key(email: &str) -> String {
+    email.trim().to_lowercase()
+}
+
+async fn ensure_not_throttled(state: &AppState, key: &str, ip: &str) -> AppResult<()> {
+    let (account, address) =
+        db::failed_logins(&state.db, key, ip, Utc::now() - ATTEMPT_WINDOW).await?;
+    if account >= MAX_FAILURES_PER_ACCOUNT || address >= MAX_FAILURES_PER_ADDRESS {
+        return Err(AppError::too_many_attempts());
+    }
+    Ok(())
+}
 
 /// A fresh access/refresh pair and their expiry times.
 struct Tokens {

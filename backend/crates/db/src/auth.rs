@@ -287,3 +287,144 @@ pub async fn company_is_active(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result
         .fetch_one(db)
         .await
 }
+
+// ============== Sign-in throttling ==============
+
+/// Failed sign-ins since `since`: for this email from this address, and from
+/// this address for any email.
+pub async fn failed_logins(
+    db: impl PgExecutor<'_>,
+    email: &str,
+    ip: &str,
+    since: DateTime<Utc>,
+) -> sqlx::Result<(i64, i64)> {
+    sqlx::query_as(
+        "SELECT COUNT(*) FILTER (WHERE email = $1), COUNT(*)
+         FROM login_attempts WHERE ip_address = $2 AND attempted_at > $3",
+    )
+    .bind(email)
+    .bind(ip)
+    .bind(since)
+    .fetch_one(db)
+    .await
+}
+
+/// Records a failed sign-in, and drops rows nobody will look at again.
+pub async fn record_failed_login(db: &sqlx::PgPool, email: &str, ip: &str) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO login_attempts (email, ip_address) VALUES ($1, $2)")
+        .bind(email)
+        .bind(ip)
+        .execute(db)
+        .await?;
+    sqlx::query("DELETE FROM login_attempts WHERE attempted_at < NOW() - INTERVAL '1 day'")
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Forgets the failures for this email from this address after a good sign-in.
+pub async fn clear_failed_logins(
+    db: impl PgExecutor<'_>,
+    email: &str,
+    ip: &str,
+) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM login_attempts WHERE email = $1 AND ip_address = $2")
+        .bind(email)
+        .bind(ip)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+// ============== Passwords ==============
+
+pub async fn user_by_id(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<Option<User>> {
+    sqlx::query_as(
+        "SELECT id, company_id, role_id, email, password_hash, name, status FROM users WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await
+}
+
+pub async fn set_password(db: impl PgExecutor<'_>, user_id: i64, hash: &str) -> sqlx::Result<()> {
+    sqlx::query("UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1")
+        .bind(user_id)
+        .bind(hash)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Signs the user out everywhere, except the session `keep` if given.
+pub async fn revoke_user_sessions(
+    db: impl PgExecutor<'_>,
+    user_id: i64,
+    keep: Option<i64>,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE user_sessions SET is_revoked = true
+         WHERE user_id = $1 AND NOT is_revoked AND id IS DISTINCT FROM $2",
+    )
+    .bind(user_id)
+    .bind(keep)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Reset links requested for the user since `since`.
+pub async fn reset_tokens_since(
+    db: impl PgExecutor<'_>,
+    user_id: i64,
+    since: DateTime<Utc>,
+) -> sqlx::Result<i64> {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = $1 AND created_at > $2",
+    )
+    .bind(user_id)
+    .bind(since)
+    .fetch_one(db)
+    .await
+}
+
+pub async fn insert_reset_token(
+    db: impl PgExecutor<'_>,
+    user_id: i64,
+    hash: &str,
+    expires_at: DateTime<Utc>,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)",
+    )
+    .bind(user_id)
+    .bind(hash)
+    .bind(expires_at)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Uses up a reset token and returns its user, or `None` when the token is
+/// unknown, expired, or already used. The update is the claim, so a token can't
+/// be redeemed twice by racing requests.
+pub async fn claim_reset_token(tx: &mut PgConnection, hash: &str) -> sqlx::Result<Option<i64>> {
+    let user_id: Option<i64> = sqlx::query_scalar(
+        "UPDATE password_reset_tokens SET used_at = NOW()
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+         RETURNING user_id",
+    )
+    .bind(hash)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(user_id) = user_id {
+        // Any other link sent earlier stops working too.
+        sqlx::query(
+            "UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    Ok(user_id)
+}

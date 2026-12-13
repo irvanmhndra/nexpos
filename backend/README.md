@@ -76,6 +76,23 @@ The first admin comes from `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` 
 
 Tests: `crates/http/tests/platform.rs`, which needs `DATABASE_URL` and runs in a throwaway database.
 
+## Sign-in, passwords, and email
+
+Sessions are opaque random tokens; only their SHA-256 is stored (`user_sessions`), so a session can be revoked at once. There is no JWT: `JWT_ACCESS_EXPIRES_HOURS` and `JWT_REFRESH_EXPIRES_DAYS` only set the lifetimes, and `JWT_SECRET` is unused.
+
+| Route | What |
+|---|---|
+| `POST /api/v1/auth/login` | throttled: 5 failures for one email from one address, or 30 from one address over all emails, in 15 minutes answer `429 TOO_MANY_ATTEMPTS`. A good sign-in clears that address's failures. |
+| `POST /api/v1/auth/forgot-password` | `{email}`; always the same `200`. Active users of active companies get a link (`APP_URL/reset-password?token=…`, 1 hour, single use, at most 3 an hour). |
+| `POST /api/v1/auth/reset-password` | `{token, password}`; sets the password, voids the user's other links, signs them out everywhere. A bad link is `400 INVALID_RESET_TOKEN`. |
+| `POST /api/v1/auth/change-password` | signed in, `{current_password, new_password}`; signs out every other session. A wrong current password is `400 INVALID_CURRENT_PASSWORD` and counts as a failed sign-in. |
+
+Failed attempts live in `login_attempts` and reset tokens (hashed) in `password_reset_tokens` (migration 000039). The client address is the peer, or `X-Real-IP` when `TRUST_PROXY=true` (set in the production compose file, since nginx sets the header).
+
+Email (`crates/http/src/mail.rs`) goes over plain SMTP, so any provider works: `SMTP_HOST`, `SMTP_PORT` (465 TLS, 587 STARTTLS, anything else plain), `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM` (`NexPOS <noreply@your-domain>`). Without `SMTP_HOST` emails are written to the log instead, reset links included. Sending happens in the background; failures are logged. Emails sent: welcome on registration, the reset link, and "your password was changed".
+
+Tests: `crates/http/tests/auth.rs` (emails caught in memory).
+
 ## Production
 
 How it compares with the Go API it replaced, measured on production: [`docs/go-vs-rust-benchmark.md`](docs/go-vs-rust-benchmark.md) (same answers on 40 of 40 endpoints, 1.5× to 3.1× the throughput).
