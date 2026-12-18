@@ -174,11 +174,7 @@ export function ReceiptModal({ isOpen, onClose, order }: ReceiptModalProps) {
             <ReceiptRow label="Subtotal" value={formatCurrency(order.total_amount)} />
             {order.total_discount > 0 && (
               <ReceiptRow
-                label={
-                  order.applied_promotion
-                    ? `Diskon (${order.applied_promotion.code})`
-                    : 'Diskon'
-                }
+                label={order.applied_promotion?.name || 'Diskon'}
                 value={`-${formatCurrency(order.total_discount)}`}
                 valueClass="text-red-600"
               />

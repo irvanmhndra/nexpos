@@ -783,7 +783,7 @@ export function POSPage() {
               <>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-green-600 dark:text-green-400">
-                    Diskon ({promoCode})
+                    {previewData?.applied_promotion?.name || 'Diskon'}
                   </span>
                   <span className="text-sm font-medium text-green-600 dark:text-green-400">
                     -{formatCurrency(promoDiscount)}
