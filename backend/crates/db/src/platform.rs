@@ -18,7 +18,7 @@ pub struct Scope {
 
 impl Scope {
     /// Appends ` AND <column> IN (their companies)` unless they see everything.
-    fn restrict(&self, q: &mut QueryBuilder<'_, Postgres>, column: &str) {
+    fn restrict(&self, q: &mut QueryBuilder<Postgres>, column: &str) {
         if !self.all_companies {
             q.push(format!(
                 " AND {column} IN (SELECT company_id FROM platform_user_companies WHERE platform_user_id = "
@@ -50,27 +50,27 @@ const STAFF_COLUMNS: &str = "id, email, name, password_hash, role, all_companies
      failed_logins, locked_until, created_at, updated_at";
 
 pub async fn staff_by_email(db: impl PgExecutor<'_>, email: &str) -> sqlx::Result<Option<Staff>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {STAFF_COLUMNS} FROM platform_users WHERE LOWER(email) = LOWER($1)"
-    ))
+    )))
     .bind(email)
     .fetch_optional(db)
     .await
 }
 
 pub async fn staff_by_id(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<Option<Staff>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {STAFF_COLUMNS} FROM platform_users WHERE id = $1"
-    ))
+    )))
     .bind(id)
     .fetch_optional(db)
     .await
 }
 
 pub async fn list_staff(db: impl PgExecutor<'_>) -> sqlx::Result<Vec<Staff>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {STAFF_COLUMNS} FROM platform_users ORDER BY id"
-    ))
+    )))
     .fetch_all(db)
     .await
 }
@@ -83,10 +83,10 @@ pub async fn create_staff(
     role: &str,
     all_companies: bool,
 ) -> sqlx::Result<Staff> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO platform_users (email, name, password_hash, role, all_companies) \
          VALUES ($1, $2, $3, $4, $5) RETURNING {STAFF_COLUMNS}"
-    ))
+    )))
     .bind(email)
     .bind(name)
     .bind(password_hash)
@@ -285,7 +285,7 @@ pub async fn list_companies(
     scope: Scope,
     f: &CompanyFilter<'_>,
 ) -> sqlx::Result<(Vec<CompanyRow>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         scope.restrict(q, "c.id");
         if !f.search.is_empty() {
             let like = format!("%{}%", f.search);
@@ -458,7 +458,7 @@ pub async fn list_audit(
     scope: Scope,
     f: &AuditFilter<'_>,
 ) -> sqlx::Result<(Vec<AuditRow>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         scope.restrict(q, "company_id");
         if let Some(company) = f.company_id {
             q.push(" AND company_id = ").push_bind(company);

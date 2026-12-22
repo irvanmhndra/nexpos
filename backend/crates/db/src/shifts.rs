@@ -37,9 +37,9 @@ const COLUMNS: &str = "id, company_id, branch_id, cashier_id, status, opening_fl
      expected_cash, actual_cash, cash_difference, notes, opened_at, closed_at, created_at, updated_at";
 
 pub async fn get(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<Option<Shift>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM shifts WHERE id = $1 AND company_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -52,11 +52,11 @@ pub async fn open_shift(
     branch_id: i64,
     cashier_id: i64,
 ) -> sqlx::Result<Option<Shift>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM shifts \
          WHERE company_id = $1 AND branch_id = $2 AND cashier_id = $3 AND status = 'open' \
          ORDER BY opened_at DESC LIMIT 1"
-    ))
+    )))
     .bind(company_id)
     .bind(branch_id)
     .bind(cashier_id)
@@ -72,10 +72,10 @@ pub async fn create(
     opening_float: Decimal,
     opened_at: DateTime<Utc>,
 ) -> sqlx::Result<Shift> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO shifts (company_id, branch_id, cashier_id, status, opening_float, closing_float, expected_cash, opened_at) \
          VALUES ($1, $2, $3, 'open', $4, 0, 0, $5) RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(company_id)
     .bind(branch_id)
     .bind(cashier_id)
@@ -111,7 +111,7 @@ pub async fn list(
     company_id: i64,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Shift>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE company_id = ").push_bind(company_id);
         if let Some(branch) = f.branch_id {
             q.push(" AND branch_id = ").push_bind(branch);

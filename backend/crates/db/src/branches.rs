@@ -37,9 +37,9 @@ pub async fn get(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<Branch>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM branches WHERE company_id = $1 AND id = $2"
-    ))
+    )))
     .bind(company_id)
     .bind(id)
     .fetch_optional(db)
@@ -52,7 +52,7 @@ pub async fn list(
     company_id: i64,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Branch>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE company_id = ").push_bind(company_id);
         if !f.search.is_empty() {
             let like = format!("%{}%", f.search);
@@ -106,10 +106,10 @@ pub async fn create(
     company_id: i64,
     b: &BranchInput<'_>,
 ) -> sqlx::Result<Branch> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO branches (company_id, code, name, address, phone, is_active, created_at, updated_at) \
          VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(company_id)
     .bind(b.code)
     .bind(b.name)
@@ -126,10 +126,10 @@ pub async fn update(
     id: i64,
     b: &BranchInput<'_>,
 ) -> sqlx::Result<Option<Branch>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE branches SET code = $3, name = $4, address = $5, phone = $6, is_active = $7, updated_at = NOW() \
          WHERE company_id = $1 AND id = $2 RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(company_id)
     .bind(id)
     .bind(b.code)

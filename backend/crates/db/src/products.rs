@@ -68,11 +68,13 @@ pub async fn get(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<Product>> {
-    sqlx::query_as(&format!("{SELECT} WHERE p.id = $1 AND p.company_id = $2"))
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(db)
-        .await
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SELECT} WHERE p.id = $1 AND p.company_id = $2"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(db)
+    .await
 }
 
 pub async fn list(
@@ -80,7 +82,7 @@ pub async fn list(
     company_id: i64,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Product>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE p.company_id = ").push_bind(company_id);
         if !f.search.is_empty() {
             let like = format!("%{}%", f.search);

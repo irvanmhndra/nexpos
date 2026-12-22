@@ -21,7 +21,7 @@ async fn migrate(db: &PgPool) {
     files.sort();
     for file in files {
         let sql = std::fs::read_to_string(&file).unwrap();
-        sqlx::raw_sql(&sql)
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
             .execute(db)
             .await
             .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
@@ -41,7 +41,7 @@ where
     };
     let name = format!("{prefix}_{}", std::process::id());
     let server = PgPool::connect(&url).await.expect("connect DATABASE_URL");
-    sqlx::query(&format!("CREATE DATABASE {name}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
         .execute(&server)
         .await
         .expect("create the throwaway database");
@@ -62,10 +62,12 @@ where
     .await;
 
     db.close().await;
-    sqlx::query(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
-        .execute(&server)
-        .await
-        .expect("drop the throwaway database");
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+    )))
+    .execute(&server)
+    .await
+    .expect("drop the throwaway database");
     if let Err(err) = outcome {
         std::panic::resume_unwind(err.into_panic());
     }

@@ -44,9 +44,9 @@ pub async fn get(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<Supplier>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM suppliers WHERE id = $1 AND company_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -58,7 +58,7 @@ pub async fn list(
     company_id: i64,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Supplier>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE company_id = ").push_bind(company_id);
         if !f.search.is_empty() {
             let like = format!("%{}%", f.search);
@@ -111,10 +111,10 @@ pub async fn create(
     company_id: i64,
     s: &SupplierInput<'_>,
 ) -> sqlx::Result<Supplier> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO suppliers (company_id, name, code, contact_name, phone, email, address, notes, is_active) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(company_id)
     .bind(s.name)
     .bind(s.code)
@@ -134,11 +134,11 @@ pub async fn update(
     id: i64,
     s: &SupplierInput<'_>,
 ) -> sqlx::Result<Option<Supplier>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE suppliers SET name = $1, code = $2, contact_name = $3, phone = $4, email = $5, address = $6, \
              notes = $7, is_active = $8, updated_at = NOW() \
          WHERE id = $9 AND company_id = $10 RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(s.name)
     .bind(s.code)
     .bind(s.contact_name)
