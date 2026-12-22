@@ -64,9 +64,9 @@ pub async fn get(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<PurchaseOrder>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM purchase_orders WHERE id = $1 AND company_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -79,9 +79,9 @@ pub async fn lock(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<PurchaseOrder>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM purchase_orders WHERE id = $1 AND company_id = $2 FOR UPDATE"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -113,7 +113,7 @@ pub async fn list(
     limit: i64,
     offset: i64,
 ) -> sqlx::Result<(Vec<PurchaseOrder>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE company_id = ").push_bind(company_id);
         if !status.is_empty() {
             q.push(" AND status = ").push_bind(status.to_owned());
@@ -139,10 +139,10 @@ pub async fn create(
     db: impl PgExecutor<'_>,
     po: &NewPurchaseOrder<'_>,
 ) -> sqlx::Result<PurchaseOrder> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO purchase_orders (company_id, branch_id, supplier_id, po_number, status, notes, total_amount, ordered_at) \
          VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7) RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(po.company_id)
     .bind(po.branch_id)
     .bind(po.supplier_id)
@@ -172,9 +172,9 @@ pub async fn create_item(db: impl PgExecutor<'_>, i: &NewItem<'_>) -> sqlx::Resu
 }
 
 pub async fn items_of(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<Vec<PurchaseOrderItem>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLUMNS} FROM purchase_order_items WHERE purchase_order_id = $1 ORDER BY id"
-    ))
+    )))
     .bind(id)
     .fetch_all(db)
     .await

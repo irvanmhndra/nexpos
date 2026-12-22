@@ -64,9 +64,9 @@ pub async fn get_category(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<ExpenseCategory>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {CATEGORY_COLUMNS} FROM expense_categories WHERE id = $1 AND company_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -80,7 +80,7 @@ pub async fn list_categories(
     limit: i64,
     offset: i64,
 ) -> sqlx::Result<(Vec<ExpenseCategory>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE company_id = ").push_bind(company_id);
         if !search.is_empty() {
             q.push(" AND name ILIKE ").push_bind(format!("%{search}%"));
@@ -105,10 +105,10 @@ pub async fn create_category(
     name: &str,
     description: Option<&str>,
 ) -> sqlx::Result<ExpenseCategory> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO expense_categories (company_id, name, description) VALUES ($1, $2, $3) \
          RETURNING {CATEGORY_COLUMNS}"
-    ))
+    )))
     .bind(company_id)
     .bind(name)
     .bind(description)
@@ -123,10 +123,10 @@ pub async fn update_category(
     name: &str,
     description: Option<&str>,
 ) -> sqlx::Result<Option<ExpenseCategory>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE expense_categories SET name = $1, description = $2, updated_at = NOW() \
          WHERE id = $3 AND company_id = $4 RETURNING {CATEGORY_COLUMNS}"
-    ))
+    )))
     .bind(name)
     .bind(description)
     .bind(id)
@@ -153,7 +153,7 @@ pub async fn delete_category(
 const EXPENSE_COLUMNS: &str = "id, branch_id, category_id, amount, description, reference_no, expense_date, \
      recorded_by, notes, created_at, updated_at";
 
-fn push_filter(q: &mut QueryBuilder<'_, Postgres>, company_id: i64, f: ExpenseFilter<'_>) {
+fn push_filter(q: &mut QueryBuilder<Postgres>, company_id: i64, f: ExpenseFilter<'_>) {
     q.push(" WHERE company_id = ").push_bind(company_id);
     if let Some(branch_id) = f.branch_id {
         q.push(" AND branch_id = ").push_bind(branch_id);
@@ -178,9 +178,9 @@ pub async fn get(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<Expense>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {EXPENSE_COLUMNS} FROM expenses WHERE id = $1 AND company_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -238,11 +238,11 @@ pub async fn update(
     id: i64,
     e: &ExpenseInput<'_>,
 ) -> sqlx::Result<Option<Expense>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE expenses SET branch_id = $1, category_id = $2, amount = $3, description = $4, reference_no = $5, \
              expense_date = $6::date, notes = $7, updated_at = NOW() \
          WHERE id = $8 AND company_id = $9 RETURNING {EXPENSE_COLUMNS}"
-    ))
+    )))
     .bind(e.branch_id)
     .bind(e.category_id)
     .bind(e.amount)

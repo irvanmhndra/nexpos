@@ -73,9 +73,9 @@ pub async fn get(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<DailySettlement>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM daily_settlements WHERE id = $1 AND company_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -104,7 +104,7 @@ pub async fn list(
     company_id: i64,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<DailySettlement>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE company_id = ").push_bind(company_id);
         if !f.status.is_empty() {
             q.push(" AND status = ").push_bind(f.status.to_owned());
@@ -196,9 +196,9 @@ pub async fn items_by_settlement(
     db: impl PgExecutor<'_>,
     ids: &[i64],
 ) -> sqlx::Result<HashMap<i64, Vec<DailySettlementItem>>> {
-    let rows: Vec<DailySettlementItem> = sqlx::query_as(&format!(
+    let rows: Vec<DailySettlementItem> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLUMNS} FROM daily_settlement_items WHERE daily_settlement_id = ANY($1) ORDER BY id"
-    ))
+    )))
     .bind(ids)
     .fetch_all(db)
     .await?;
@@ -217,9 +217,9 @@ pub async fn item(
     settlement_id: i64,
     item_id: i64,
 ) -> sqlx::Result<Option<DailySettlementItem>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLUMNS} FROM daily_settlement_items WHERE id = $1 AND daily_settlement_id = $2"
-    ))
+    )))
     .bind(item_id)
     .bind(settlement_id)
     .fetch_optional(db)

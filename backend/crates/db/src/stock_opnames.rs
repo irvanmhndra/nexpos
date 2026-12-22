@@ -53,9 +53,9 @@ pub async fn get(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<StockOpname>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM stock_opnames WHERE id = $1 AND company_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -68,9 +68,9 @@ pub async fn lock(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<StockOpname>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM stock_opnames WHERE id = $1 AND company_id = $2 FOR UPDATE"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -102,7 +102,7 @@ pub async fn list(
     limit: i64,
     offset: i64,
 ) -> sqlx::Result<(Vec<StockOpname>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE company_id = ").push_bind(company_id);
         if !status.is_empty() {
             q.push(" AND status = ").push_bind(status.to_owned());
@@ -198,10 +198,10 @@ pub async fn items_of(
     db: impl PgExecutor<'_>,
     opname_id: i64,
 ) -> sqlx::Result<Vec<StockOpnameItem>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLUMNS} FROM stock_opname_items WHERE stock_opname_id = $1 \
          ORDER BY product_name, variant_name, id"
-    ))
+    )))
     .bind(opname_id)
     .fetch_all(db)
     .await
@@ -212,9 +212,9 @@ pub async fn item(
     opname_id: i64,
     item_id: i64,
 ) -> sqlx::Result<Option<StockOpnameItem>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLUMNS} FROM stock_opname_items WHERE id = $1 AND stock_opname_id = $2"
-    ))
+    )))
     .bind(item_id)
     .bind(opname_id)
     .fetch_optional(db)

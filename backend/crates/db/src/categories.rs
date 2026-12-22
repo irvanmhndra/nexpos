@@ -42,11 +42,13 @@ pub async fn get(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<Category>> {
-    sqlx::query_as(&format!("{SELECT} WHERE c.id = $1 AND c.company_id = $2"))
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(db)
-        .await
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SELECT} WHERE c.id = $1 AND c.company_id = $2"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(db)
+    .await
 }
 
 pub async fn list(
@@ -54,7 +56,7 @@ pub async fn list(
     company_id: i64,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Category>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE c.company_id = ").push_bind(company_id);
         if !f.search.is_empty() {
             let like = format!("%{}%", f.search);
@@ -85,9 +87,9 @@ pub async fn list(
 
 /// Every active category, for dropdowns.
 pub async fn all_active(db: impl PgExecutor<'_>, company_id: i64) -> sqlx::Result<Vec<Category>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} WHERE c.company_id = $1 AND c.is_active = true ORDER BY c.sort_order ASC, c.name ASC"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(db)
     .await

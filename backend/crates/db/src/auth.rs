@@ -195,9 +195,9 @@ pub async fn session_by_access_hash(
     db: impl PgExecutor<'_>,
     hash: &str,
 ) -> sqlx::Result<Option<Session>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SESSION_COLUMNS} FROM user_sessions WHERE access_token_hash = $1 AND NOT is_revoked"
-    ))
+    )))
     .bind(hash)
     .fetch_optional(db)
     .await
@@ -207,9 +207,9 @@ pub async fn session_by_refresh_hash(
     db: impl PgExecutor<'_>,
     hash: &str,
 ) -> sqlx::Result<Option<Session>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SESSION_COLUMNS} FROM user_sessions WHERE refresh_token_hash = $1 AND NOT is_revoked"
-    ))
+    )))
     .bind(hash)
     .fetch_optional(db)
     .await

@@ -167,7 +167,7 @@ pub async fn list_inventory(
     company_id: i64,
     f: &InventoryFilter<'_>,
 ) -> sqlx::Result<(Vec<InventoryRow>, i64)> {
-    let from = |q: &mut QueryBuilder<'_, Postgres>| {
+    let from = |q: &mut QueryBuilder<Postgres>| {
         q.push(
             " FROM product_variants pv JOIN products p ON p.id = pv.product_id \
               LEFT JOIN product_categories pc ON pc.id = p.product_category_id",
@@ -304,7 +304,7 @@ pub async fn list_movements(
     company_id: i64,
     f: &MovementFilter<'_>,
 ) -> sqlx::Result<(Vec<MovementRow>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE p.company_id = ").push_bind(company_id);
         if f.branch_id > 0 {
             q.push(" AND sm.branch_id = ").push_bind(f.branch_id);

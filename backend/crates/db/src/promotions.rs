@@ -56,9 +56,9 @@ pub async fn get(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<Promotion>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM promotions WHERE id = $1 AND company_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -70,7 +70,7 @@ pub async fn list(
     company_id: i64,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Promotion>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE company_id = ").push_bind(company_id);
         if !f.search.is_empty() {
             let like = format!("%{}%", f.search);
@@ -209,9 +209,9 @@ pub async fn by_code(
     company_id: i64,
     code: &str,
 ) -> sqlx::Result<Option<Promotion>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM promotions WHERE company_id = $1 AND code = $2"
-    ))
+    )))
     .bind(company_id)
     .bind(code)
     .fetch_optional(db)
@@ -224,11 +224,11 @@ pub async fn active(
     company_id: i64,
     now: DateTime<Utc>,
 ) -> sqlx::Result<Vec<Promotion>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM promotions \
          WHERE company_id = $1 AND is_active = true AND start_at <= $2 AND (end_at IS NULL OR end_at >= $2) \
          ORDER BY priority DESC, created_at DESC"
-    ))
+    )))
     .bind(company_id)
     .bind(now)
     .fetch_all(db)

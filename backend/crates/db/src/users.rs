@@ -22,9 +22,9 @@ pub async fn get(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<UserRow>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM users WHERE id = $1 AND company_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -41,9 +41,9 @@ pub async fn list(
         .bind(company_id)
         .fetch_one(db)
         .await?;
-    let users = sqlx::query_as(&format!(
+    let users = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM users WHERE company_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3"
-    ))
+    )))
     .bind(company_id)
     .bind(limit)
     .bind(offset)
@@ -72,10 +72,10 @@ pub async fn create(
     password_hash: &str,
     name: &str,
 ) -> sqlx::Result<UserRow> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO users (company_id, email, password_hash, name, status, created_at, updated_at) \
          VALUES ($1, $2, $3, $4, 'active', NOW(), NOW()) RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(company_id)
     .bind(email)
     .bind(password_hash)

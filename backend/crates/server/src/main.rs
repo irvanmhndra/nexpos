@@ -135,7 +135,7 @@ async fn main() -> anyhow::Result<()> {
         .max_lifetime(Duration::from_secs(5 * 60))
         .after_connect(move |conn, _| {
             let sql = session_zone.clone();
-            Box::pin(async move { conn.execute(sql.as_str()).await.map(|_| ()) })
+            Box::pin(async move { conn.execute(sqlx::AssertSqlSafe(sql)).await.map(|_| ()) })
         })
         .connect_lazy_with(config.db);
 

@@ -137,9 +137,9 @@ const PAYMENT_COLUMNS: &str = "id, order_id, method, amount, reference_no, statu
      refunded_at, refund_reason, paid_at";
 
 pub async fn get(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<Option<Order>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM orders WHERE id = $1 AND company_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -153,9 +153,9 @@ pub async fn lock(
     company_id: i64,
     id: i64,
 ) -> sqlx::Result<Option<Order>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM orders WHERE id = $1 AND company_id = $2 FOR UPDATE"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(db)
@@ -169,7 +169,7 @@ pub async fn list(
     company_id: i64,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Order>, i64)> {
-    let filter = |q: &mut QueryBuilder<'_, Postgres>| {
+    let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE company_id = ").push_bind(company_id);
         if !f.search.is_empty() {
             q.push(" AND order_no ILIKE ")
@@ -331,9 +331,9 @@ pub async fn delete_items(db: impl PgExecutor<'_>, order_id: i64) -> sqlx::Resul
 }
 
 pub async fn items_of(db: impl PgExecutor<'_>, order_id: i64) -> sqlx::Result<Vec<OrderItem>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLUMNS} FROM order_items WHERE order_id = $1 ORDER BY id"
-    ))
+    )))
     .bind(order_id)
     .fetch_all(db)
     .await
@@ -344,9 +344,9 @@ pub async fn items_by_order(
     db: impl PgExecutor<'_>,
     order_ids: &[i64],
 ) -> sqlx::Result<HashMap<i64, Vec<OrderItem>>> {
-    let rows: Vec<OrderItem> = sqlx::query_as(&format!(
+    let rows: Vec<OrderItem> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLUMNS} FROM order_items WHERE order_id = ANY($1) ORDER BY id"
-    ))
+    )))
     .bind(order_ids)
     .fetch_all(db)
     .await?;
@@ -362,9 +362,9 @@ pub async fn payments_by_order(
     db: impl PgExecutor<'_>,
     order_ids: &[i64],
 ) -> sqlx::Result<HashMap<i64, Vec<Payment>>> {
-    let rows: Vec<Payment> = sqlx::query_as(&format!(
+    let rows: Vec<Payment> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {PAYMENT_COLUMNS} FROM payments WHERE order_id = ANY($1) ORDER BY id"
-    ))
+    )))
     .bind(order_ids)
     .fetch_all(db)
     .await?;
@@ -428,9 +428,9 @@ pub async fn create_payment(
 /// Locks a payment: the refundable amount is checked and updated under the lock,
 /// so concurrent refunds cannot exceed it.
 pub async fn lock_payment(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<Option<Payment>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {PAYMENT_COLUMNS} FROM payments WHERE id = $1 FOR UPDATE"
-    ))
+    )))
     .bind(id)
     .fetch_optional(db)
     .await
