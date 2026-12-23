@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO order_items (order_id, product_id, product_variant_id, sku, product_name, variant_name, variant_attributes, unit_price, unit_cost, quantity, discount_amount, tax_amount, subtotal, cogs_amount) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::bigint, $11, $12, $13, $14)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Jsonb",
+        "Numeric",
+        "Numeric",
+        "Int8",
+        "Numeric",
+        "Numeric",
+        "Numeric",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5998d0ba6610434d64e4684576264ff8baab04667345065ba5f9776b176cba4f"
+}

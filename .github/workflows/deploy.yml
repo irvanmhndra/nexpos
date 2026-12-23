@@ -67,6 +67,14 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      # The build trusts .sqlx/; this compares the queries with the real schema.
+      - name: Check the SQL against the migrations
+        env:
+          SQLX_OFFLINE: "false"
+        run: |
+          for file in ../backend-go/migrations/*.up.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qf "$file"; done
+          touch crates/db/src/lib.rs # or cargo reuses the build that trusted .sqlx
+          cargo check --all-targets
 
   rust-conformance:
     name: "Rust: conformance with the Go suite"

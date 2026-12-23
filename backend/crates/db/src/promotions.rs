@@ -127,12 +127,12 @@ pub async fn code_exists(
     code: &str,
     exclude_id: i64,
 ) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM promotions WHERE company_id = $1 AND code = $2 AND id != $3)",
+    sqlx::query_scalar!(
+        "SELECT EXISTS(SELECT 1 FROM promotions WHERE company_id = $1 AND code = $2 AND id != $3) AS \"exists!\"",
+        company_id.0,
+        code,
+        exclude_id
     )
-    .bind(company_id)
-    .bind(code)
-    .bind(exclude_id)
     .fetch_one(db)
     .await
 }
@@ -143,25 +143,26 @@ pub async fn create(
     company_id: CompanyId,
     p: &PromotionInput<'_>,
 ) -> sqlx::Result<(i64, DateTime<Utc>, DateTime<Utc>)> {
-    sqlx::query_as(
-        "INSERT INTO promotions (company_id, code, name, description, type, discount_type, discount_value, \
+    sqlx::query!(
+"INSERT INTO promotions (company_id, code, name, description, type, discount_type, discount_value, \
              min_purchase, max_discount, start_at, end_at, priority, is_active, created_at, updated_at) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW()) \
          RETURNING id, created_at, updated_at",
-    )
-    .bind(company_id)
-    .bind(p.code)
-    .bind(p.name)
-    .bind(p.description)
-    .bind(p.kind)
-    .bind(p.discount_type)
-    .bind(p.discount_value)
-    .bind(p.min_purchase)
-    .bind(p.max_discount)
-    .bind(p.start_at)
-    .bind(p.end_at)
-    .bind(p.priority)
-    .bind(p.is_active)
+company_id.0,
+p.code,
+p.name,
+p.description,
+p.kind,
+p.discount_type,
+p.discount_value,
+p.min_purchase,
+p.max_discount,
+p.start_at,
+p.end_at,
+p.priority,
+p.is_active
+)
+.map(|r| (r.id, r.created_at, r.updated_at))
     .fetch_one(db)
     .await
 }
@@ -173,36 +174,38 @@ pub async fn update(
     id: i64,
     p: &PromotionInput<'_>,
 ) -> sqlx::Result<Option<DateTime<Utc>>> {
-    sqlx::query_scalar(
+    sqlx::query_scalar!(
         "UPDATE promotions SET code = $1, name = $2, description = $3, type = $4, discount_type = $5, \
              discount_value = $6, min_purchase = $7, max_discount = $8, start_at = $9, end_at = $10, \
              priority = $11, is_active = $12, updated_at = NOW() \
          WHERE id = $13 AND company_id = $14 RETURNING updated_at",
+        p.code,
+        p.name,
+        p.description,
+        p.kind,
+        p.discount_type,
+        p.discount_value,
+        p.min_purchase,
+        p.max_discount,
+        p.start_at,
+        p.end_at,
+        p.priority,
+        p.is_active,
+        id,
+        company_id.0
     )
-    .bind(p.code)
-    .bind(p.name)
-    .bind(p.description)
-    .bind(p.kind)
-    .bind(p.discount_type)
-    .bind(p.discount_value)
-    .bind(p.min_purchase)
-    .bind(p.max_discount)
-    .bind(p.start_at)
-    .bind(p.end_at)
-    .bind(p.priority)
-    .bind(p.is_active)
-    .bind(id)
-    .bind(company_id)
     .fetch_optional(db)
     .await
 }
 
 pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
-    let res = sqlx::query("DELETE FROM promotions WHERE id = $1 AND company_id = $2")
-        .bind(id)
-        .bind(company_id)
-        .execute(db)
-        .await?;
+    let res = sqlx::query!(
+        "DELETE FROM promotions WHERE id = $1 AND company_id = $2",
+        id,
+        company_id.0
+    )
+    .execute(db)
+    .await?;
     Ok(res.rows_affected() > 0)
 }
 

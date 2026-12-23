@@ -19,7 +19,7 @@ The rewrite of `../backend-go`, and the API in production since the Go API was r
 | Crate | What |
 |---|---|
 | `crates/domain` | pure rules: session tokens, bcrypt (Go's `$2a$` format), company codes |
-| `crates/db` | sqlx queries on the Go schema |
+| `crates/db` | sqlx queries on the Go schema. Fixed SQL is `query!`, checked at compile time from `.sqlx/`; run `just prepare` after changing it or a migration. SQL built from a column list is checked by the tests only |
 | `crates/app` | use cases: flows with several steps (orders, purchase orders, stock counts), each owning its transaction; no axum, so they run without a web request |
 | `crates/http` | routers, envelope, `AppError`, extractors (`JsonBody`, `Validator`, `AuthUser`, `ClientInfo`, `QueryParams`, `RawId`) that fail exactly like Echo + go-playground + strconv, Go-style timestamps, middleware |
 | `crates/server` | binary: env config (same `POSTGRES_*` and `JWT_*_EXPIRES_*` as Go, `SERVER_PORT` default 8090, `DB_TIMEZONE`), pool, tracing, graceful shutdown |

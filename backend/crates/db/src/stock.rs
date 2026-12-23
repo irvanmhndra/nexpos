@@ -8,7 +8,7 @@ use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 
 use crate::CompanyId;
 
-#[derive(Debug, Clone, Copy, sqlx::FromRow)]
+#[derive(Debug, Clone, Copy)]
 pub struct StockLevel {
     pub quantity: i32,
     pub min_quantity: i32,
@@ -34,11 +34,11 @@ pub async fn on_hand(
     variant_id: i64,
     branch_id: i64,
 ) -> sqlx::Result<i32> {
-    let quantity: Option<i32> = sqlx::query_scalar(
+    let quantity: Option<i32> = sqlx::query_scalar!(
         "SELECT quantity FROM stocks WHERE product_variant_id = $1 AND branch_id = $2",
+        variant_id,
+        branch_id
     )
-    .bind(variant_id)
-    .bind(branch_id)
     .fetch_optional(db)
     .await?;
     Ok(quantity.unwrap_or(0))
@@ -50,20 +50,21 @@ pub async fn lock(
     variant_id: i64,
     branch_id: i64,
 ) -> sqlx::Result<StockLevel> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO stocks (product_variant_id, branch_id, quantity, min_quantity, updated_at) \
          VALUES ($1, $2, 0, 0, NOW()) ON CONFLICT (product_variant_id, branch_id) DO NOTHING",
+        variant_id,
+        branch_id
     )
-    .bind(variant_id)
-    .bind(branch_id)
     .execute(&mut *conn)
     .await?;
-    sqlx::query_as(
+    sqlx::query_as!(
+        StockLevel,
         "SELECT quantity, min_quantity FROM stocks \
          WHERE product_variant_id = $1 AND branch_id = $2 FOR UPDATE",
+        variant_id,
+        branch_id
     )
-    .bind(variant_id)
-    .bind(branch_id)
     .fetch_one(&mut *conn)
     .await
 }
@@ -74,13 +75,13 @@ pub async fn set_quantity(
     branch_id: i64,
     quantity: i64,
 ) -> sqlx::Result<()> {
-    sqlx::query(
-        "UPDATE stocks SET quantity = $3, updated_at = NOW() \
+    sqlx::query!(
+        "UPDATE stocks SET quantity = $3::bigint, updated_at = NOW() \
          WHERE product_variant_id = $1 AND branch_id = $2",
+        variant_id,
+        branch_id,
+        quantity
     )
-    .bind(variant_id)
-    .bind(branch_id)
-    .bind(quantity)
     .execute(db)
     .await?;
     Ok(())
@@ -92,36 +93,36 @@ pub async fn set_min_quantity(
     branch_id: i64,
     min_quantity: i64,
 ) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO stocks (product_variant_id, branch_id, quantity, min_quantity, updated_at) \
-         VALUES ($1, $2, 0, $3, NOW()) \
-         ON CONFLICT (product_variant_id, branch_id) DO UPDATE SET min_quantity = $3, updated_at = NOW()",
+         VALUES ($1, $2, 0, $3::bigint, NOW()) \
+         ON CONFLICT (product_variant_id, branch_id) DO UPDATE SET min_quantity = $3::bigint, updated_at = NOW()",
+        variant_id,
+        branch_id,
+        min_quantity
     )
-    .bind(variant_id)
-    .bind(branch_id)
-    .bind(min_quantity)
     .execute(db)
     .await?;
     Ok(())
 }
 
 pub async fn record_movement(db: impl PgExecutor<'_>, m: &NewMovement<'_>) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO stock_movements (product_variant_id, branch_id, type, quantity, stock_before, \
              stock_after, unit_cost, reference_type, reference_id, note, created_by) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+         VALUES ($1, $2, $3, $4::bigint, $5::bigint, $6::bigint, $7, $8, $9, $10, $11)",
+        m.variant_id,
+        m.branch_id,
+        m.kind.as_str(),
+        m.quantity,
+        m.stock_before,
+        m.stock_after,
+        m.unit_cost,
+        m.reference_type,
+        m.reference_id,
+        m.note,
+        m.created_by
     )
-    .bind(m.variant_id)
-    .bind(m.branch_id)
-    .bind(m.kind.as_str())
-    .bind(m.quantity)
-    .bind(m.stock_before)
-    .bind(m.stock_after)
-    .bind(m.unit_cost)
-    .bind(m.reference_type)
-    .bind(m.reference_id)
-    .bind(m.note)
-    .bind(m.created_by)
     .execute(db)
     .await?;
     Ok(())

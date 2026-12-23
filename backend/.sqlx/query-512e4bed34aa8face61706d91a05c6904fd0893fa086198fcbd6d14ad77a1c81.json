@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO stocks (product_variant_id, branch_id, quantity, min_quantity, updated_at) VALUES ($1, $2, 0, $3::bigint, NOW()) ON CONFLICT (product_variant_id, branch_id) DO UPDATE SET min_quantity = $3::bigint, updated_at = NOW()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "512e4bed34aa8face61706d91a05c6904fd0893fa086198fcbd6d14ad77a1c81"
+}

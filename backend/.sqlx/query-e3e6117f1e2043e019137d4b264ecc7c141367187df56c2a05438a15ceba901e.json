@@ -1,0 +1,149 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pv.id, pv.product_id, p.name AS product_name, pv.sku, pv.name, pv.attributes AS \"attributes: Json<Value>\", pv.price, pv.standard_cost, pv.sale_price, pv.sale_start, pv.sale_end FROM product_variants pv JOIN products p ON p.id = pv.product_id WHERE pv.id = $1 AND p.company_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "product_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "product_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sku",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "sku"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "attributes: Json<Value>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "attributes"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "price",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "price"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "standard_cost",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "standard_cost"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "sale_price",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "sale_price"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "sale_start",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "sale_start"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "sale_end",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "sale_end"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "e3e6117f1e2043e019137d4b264ecc7c141367187df56c2a05438a15ceba901e"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE purchase_orders SET status = $1, received_at = $2, updated_at = NOW() WHERE id = $3 AND company_id = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Timestamptz",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5492c762437d51ac7ddfd4984484c38240c21ab46ece22ec7a68ddac8dd6387f"
+}

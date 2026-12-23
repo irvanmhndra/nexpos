@@ -92,20 +92,20 @@ pub async fn create(
 }
 
 pub async fn close(db: impl PgExecutor<'_>, s: &Shift) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE shifts SET status = $1, closing_float = $2, expected_cash = $3, actual_cash = $4, \
              cash_difference = $5, notes = $6, closed_at = $7, updated_at = NOW() \
          WHERE id = $8 AND company_id = $9",
+        &s.status,
+        s.closing_float,
+        s.expected_cash,
+        s.actual_cash,
+        s.cash_difference,
+        s.notes.as_deref(),
+        s.closed_at,
+        s.id,
+        s.company_id.0
     )
-    .bind(&s.status)
-    .bind(s.closing_float)
-    .bind(s.expected_cash)
-    .bind(s.actual_cash)
-    .bind(s.cash_difference)
-    .bind(&s.notes)
-    .bind(s.closed_at)
-    .bind(s.id)
-    .bind(s.company_id)
     .execute(db)
     .await?;
     Ok(())

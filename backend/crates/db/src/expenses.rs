@@ -142,11 +142,13 @@ pub async fn delete_category(
     company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<bool> {
-    let res = sqlx::query("DELETE FROM expense_categories WHERE id = $1 AND company_id = $2")
-        .bind(id)
-        .bind(company_id)
-        .execute(db)
-        .await?;
+    let res = sqlx::query!(
+        "DELETE FROM expense_categories WHERE id = $1 AND company_id = $2",
+        id,
+        company_id.0
+    )
+    .execute(db)
+    .await?;
     Ok(res.rows_affected() > 0)
 }
 
@@ -216,20 +218,21 @@ pub async fn create(
     recorded_by: i64,
     e: &ExpenseInput<'_>,
 ) -> sqlx::Result<(i64, DateTime<Utc>, DateTime<Utc>)> {
-    sqlx::query_as(
-        "INSERT INTO expenses (company_id, branch_id, category_id, amount, description, reference_no, \
+    sqlx::query!(
+"INSERT INTO expenses (company_id, branch_id, category_id, amount, description, reference_no, \
              expense_date, recorded_by, notes) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8, $9) RETURNING id, created_at, updated_at",
-    )
-    .bind(company_id)
-    .bind(e.branch_id)
-    .bind(e.category_id)
-    .bind(e.amount)
-    .bind(e.description)
-    .bind(e.reference_no)
-    .bind(e.expense_date)
-    .bind(recorded_by)
-    .bind(e.notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8, $9) RETURNING id, created_at, updated_at",
+company_id.0,
+e.branch_id,
+e.category_id,
+e.amount,
+e.description,
+e.reference_no,
+e.expense_date,
+recorded_by,
+e.notes
+)
+.map(|r| (r.id, r.created_at, r.updated_at))
     .fetch_one(db)
     .await
 }
@@ -259,11 +262,13 @@ pub async fn update(
 }
 
 pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
-    let res = sqlx::query("DELETE FROM expenses WHERE id = $1 AND company_id = $2")
-        .bind(id)
-        .bind(company_id)
-        .execute(db)
-        .await?;
+    let res = sqlx::query!(
+        "DELETE FROM expenses WHERE id = $1 AND company_id = $2",
+        id,
+        company_id.0
+    )
+    .execute(db)
+    .await?;
     Ok(res.rows_affected() > 0)
 }
 
@@ -312,9 +317,11 @@ pub async fn own_branch(
     company_id: CompanyId,
     branch_id: i64,
 ) -> sqlx::Result<bool> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM branches WHERE company_id = $1 AND id = $2)")
-        .bind(company_id)
-        .bind(branch_id)
-        .fetch_one(db)
-        .await
+    sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM branches WHERE company_id = $1 AND id = $2) AS \"exists!\"",
+        company_id.0,
+        branch_id
+    )
+    .fetch_one(db)
+    .await
 }

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO stock_opname_items (stock_opname_id, product_variant_id, sku, product_name, variant_name, system_stock, unit_cost) SELECT $1, pv.id, pv.sku, p.name, pv.name, COALESCE(s.quantity, 0), COALESCE(NULLIF(pv.last_purchase_cost, 0), pv.standard_cost) FROM product_variants pv JOIN products p ON p.id = pv.product_id LEFT JOIN stocks s ON s.product_variant_id = pv.id AND s.branch_id = $3 WHERE p.company_id = $2 AND p.is_active = true AND pv.is_active = true AND ($4::bigint IS NULL OR p.product_category_id = $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8bc8ec15cb2c1709e9f4e6f5e4eb8d4ba366a9266907761ba2c3841d9b74badf"
+}

@@ -1,0 +1,4 @@
+# `query!` reads the checked-in .sqlx/, so a build needs no database. After
+# changing SQL or a migration, run `just prepare`.
+[env]
+SQLX_OFFLINE = "true"

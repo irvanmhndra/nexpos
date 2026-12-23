@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_sessions (user_id, company_id, branch_id, access_token_hash, access_token_expires_at, refresh_token_hash, refresh_token_expires_at, is_revoked, device_info, ip_address, user_agent, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8, $9, $10, NOW()) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "user_sessions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Varchar",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "71b2d6e091956be565517e019f50746ba07e2ddabb562271185cb69cf17fbedf"
+}

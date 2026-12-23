@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE companies SET is_active = $2, updated_at = NOW() WHERE id = $1 AND is_active <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fcd661095a06aead16566ff3a7dc84f7edcab8b0e3e8ba992a87e0c4c43ac5d6"
+}

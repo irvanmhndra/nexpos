@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform_sessions SET is_revoked = true WHERE platform_user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "83132ca5101c29954b4c5777d429f6c27fb34f4b86a04ff530c71446a1ba73ea"
+}

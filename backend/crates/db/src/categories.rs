@@ -106,12 +106,12 @@ pub async fn code_exists(
     code: &str,
     exclude_id: i64,
 ) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM product_categories WHERE company_id = $1 AND code = $2 AND id != $3)",
+    sqlx::query_scalar!(
+        "SELECT EXISTS(SELECT 1 FROM product_categories WHERE company_id = $1 AND code = $2 AND id != $3) AS \"exists!\"",
+        company_id.0,
+        code,
+        exclude_id
     )
-    .bind(company_id)
-    .bind(code)
-    .bind(exclude_id)
     .fetch_one(db)
     .await
 }
@@ -121,11 +121,11 @@ pub async fn has_children(
     company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM product_categories WHERE company_id = $1 AND parent_id = $2)",
+    sqlx::query_scalar!(
+        "SELECT EXISTS(SELECT 1 FROM product_categories WHERE company_id = $1 AND parent_id = $2) AS \"exists!\"",
+        company_id.0,
+        id
     )
-    .bind(company_id)
-    .bind(id)
     .fetch_one(db)
     .await
 }
@@ -135,11 +135,11 @@ pub async fn has_products(
     company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM products WHERE company_id = $1 AND product_category_id = $2)",
+    sqlx::query_scalar!(
+        "SELECT EXISTS(SELECT 1 FROM products WHERE company_id = $1 AND product_category_id = $2) AS \"exists!\"",
+        company_id.0,
+        id
     )
-    .bind(company_id)
-    .bind(id)
     .fetch_one(db)
     .await
 }
@@ -149,16 +149,16 @@ pub async fn create(
     company_id: CompanyId,
     c: &CategoryInput<'_>,
 ) -> sqlx::Result<i64> {
-    sqlx::query_scalar(
+    sqlx::query_scalar!(
         "INSERT INTO product_categories (company_id, parent_id, code, name, sort_order, is_active) \
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        company_id.0,
+        c.parent_id,
+        c.code,
+        c.name,
+        c.sort_order,
+        c.is_active
     )
-    .bind(company_id)
-    .bind(c.parent_id)
-    .bind(c.code)
-    .bind(c.name)
-    .bind(c.sort_order)
-    .bind(c.is_active)
     .fetch_one(db)
     .await
 }
@@ -170,18 +170,18 @@ pub async fn update(
     id: i64,
     c: &CategoryInput<'_>,
 ) -> sqlx::Result<bool> {
-    let res = sqlx::query(
+    let res = sqlx::query!(
         "UPDATE product_categories \
          SET code = $1, name = $2, parent_id = $3, sort_order = $4, is_active = $5, updated_at = NOW() \
          WHERE id = $6 AND company_id = $7",
+        c.code,
+        c.name,
+        c.parent_id,
+        c.sort_order,
+        c.is_active,
+        id,
+        company_id.0
     )
-    .bind(c.code)
-    .bind(c.name)
-    .bind(c.parent_id)
-    .bind(c.sort_order)
-    .bind(c.is_active)
-    .bind(id)
-    .bind(company_id)
     .execute(db)
     .await?;
     Ok(res.rows_affected() > 0)
@@ -189,10 +189,12 @@ pub async fn update(
 
 /// `true` if a row was deleted.
 pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
-    let res = sqlx::query("DELETE FROM product_categories WHERE id = $1 AND company_id = $2")
-        .bind(id)
-        .bind(company_id)
-        .execute(db)
-        .await?;
+    let res = sqlx::query!(
+        "DELETE FROM product_categories WHERE id = $1 AND company_id = $2",
+        id,
+        company_id.0
+    )
+    .execute(db)
+    .await?;
     Ok(res.rows_affected() > 0)
 }

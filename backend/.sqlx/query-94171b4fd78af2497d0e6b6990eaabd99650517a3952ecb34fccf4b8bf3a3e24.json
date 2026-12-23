@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO orders (company_id, branch_id, order_no, customer_id, cashier_id, status, total_amount, total_discount, total_tax, grand_total, applied_promotions, notes, payment_status, fulfillment_type, fulfillment_status, shipping_address, offline_id) VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9, CASE WHEN $10::bigint IS NOT NULL THEN jsonb_build_object( 'id', $10::bigint, 'code', $16::text, 'name', $17::text, 'discount_amount', trim_scale($18::numeric)) END, $11, 'unpaid', $12, $13, $14, $15::text::uuid) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Varchar",
+        "Int8",
+        "Int8",
+        "Numeric",
+        "Numeric",
+        "Numeric",
+        "Numeric",
+        "Int8",
+        "Text",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Numeric"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "94171b4fd78af2497d0e6b6990eaabd99650517a3952ecb34fccf4b8bf3a3e24"
+}

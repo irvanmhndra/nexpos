@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE stock_opname_items SET counted_stock = $1, variance_qty = $2, variance_value = $3, notes = $4, counted_by = $5, counted_at = $6, updated_at = NOW() WHERE id = $7",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Numeric",
+        "Text",
+        "Int8",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "17121e2bf3ca107b732660547c370d4d4f38a36e3497c47c23d6e26aa988b191"
+}

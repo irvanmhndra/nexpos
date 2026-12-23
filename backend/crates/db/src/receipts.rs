@@ -7,7 +7,7 @@ use sqlx::PgExecutor;
 
 use crate::CompanyId;
 
-#[derive(Debug, Clone, sqlx::FromRow)]
+#[derive(Debug, Clone)]
 pub struct Receipt {
     pub id: i64,
     pub company_id: CompanyId,
@@ -48,28 +48,28 @@ pub struct NewReceipt<'a> {
 
 /// Write-once: saving an order's receipt again does nothing.
 pub async fn save(db: impl PgExecutor<'_>, r: &NewReceipt<'_>) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO receipts (company_id, order_id, order_no, cashier_id, cashier_name, customer_id, \
              customer_name, items, payments, total_amount, total_discount, total_tax, grand_total, \
              notes, completed_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $11, $12, $13, $14, $15) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::jsonb, $9::text::jsonb, $10, $11, $12, $13, $14, $15) \
          ON CONFLICT (company_id, order_id) DO NOTHING",
+        r.company_id.0,
+        r.order_id,
+        r.order_no,
+        r.cashier_id,
+        r.cashier_name,
+        r.customer_id,
+        r.customer_name,
+        r.items,
+        r.payments,
+        r.total_amount,
+        r.total_discount,
+        r.total_tax,
+        r.grand_total,
+        r.notes,
+        r.completed_at
     )
-    .bind(r.company_id)
-    .bind(r.order_id)
-    .bind(r.order_no)
-    .bind(r.cashier_id)
-    .bind(r.cashier_name)
-    .bind(r.customer_id)
-    .bind(r.customer_name)
-    .bind(r.items)
-    .bind(r.payments)
-    .bind(r.total_amount)
-    .bind(r.total_discount)
-    .bind(r.total_tax)
-    .bind(r.grand_total)
-    .bind(r.notes)
-    .bind(r.completed_at)
     .execute(db)
     .await?;
     Ok(())
@@ -80,14 +80,15 @@ pub async fn by_order(
     company_id: CompanyId,
     order_id: i64,
 ) -> sqlx::Result<Option<Receipt>> {
-    sqlx::query_as(
-        "SELECT id, company_id, order_id, order_no, cashier_id, cashier_name, customer_id, customer_name, \
-             items::text AS items, payments::text AS payments, total_amount, total_discount, total_tax, \
+    sqlx::query_as!(
+        Receipt,
+        "SELECT id, company_id AS \"company_id: CompanyId\", order_id, order_no, cashier_id, cashier_name, customer_id, customer_name, \
+             items::text AS \"items!\", payments::text AS \"payments!\", total_amount, total_discount, total_tax, \
              grand_total, notes, completed_at, created_at \
          FROM receipts WHERE company_id = $1 AND order_id = $2",
+        company_id.0,
+        order_id
     )
-    .bind(company_id)
-    .bind(order_id)
     .fetch_optional(db)
     .await
 }

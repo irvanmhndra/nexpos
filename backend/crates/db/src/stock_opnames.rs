@@ -88,11 +88,11 @@ pub async fn next_number(
     date_prefix: &str,
 ) -> sqlx::Result<String> {
     let prefix = format!("OPN-{date_prefix}-");
-    let count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM stock_opnames WHERE company_id = $1 AND opname_number LIKE $2",
+    let count: i64 = sqlx::query_scalar!(
+        "SELECT COUNT(*) AS \"count!\" FROM stock_opnames WHERE company_id = $1 AND opname_number LIKE $2",
+        company_id.0,
+        format!("{prefix}%")
     )
-    .bind(company_id)
-    .bind(format!("{prefix}%"))
     .fetch_one(db)
     .await?;
     Ok(format!("{prefix}{:04}", count + 1))
@@ -137,35 +137,35 @@ pub async fn create(
     started_by: i64,
     started_at: DateTime<Utc>,
 ) -> sqlx::Result<i64> {
-    sqlx::query_scalar(
+    sqlx::query_scalar!(
         "INSERT INTO stock_opnames (company_id, branch_id, opname_number, status, notes, started_by, started_at) \
          VALUES ($1, $2, $3, 'in_progress', $4, $5, $6) RETURNING id",
+        company_id.0,
+        branch_id,
+        number,
+        notes,
+        started_by,
+        started_at
     )
-    .bind(company_id)
-    .bind(branch_id)
-    .bind(number)
-    .bind(notes)
-    .bind(started_by)
-    .bind(started_at)
     .fetch_one(db)
     .await
 }
 
 pub async fn update(db: impl PgExecutor<'_>, o: &StockOpname) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE stock_opnames SET status = $1, notes = $2, total_variance_qty = $3, total_variance_value = $4, \
              completed_by = $5, completed_at = $6, cancelled_at = $7, updated_at = NOW() \
          WHERE id = $8 AND company_id = $9",
+        o.status.as_str(),
+        o.notes.as_deref(),
+        o.total_variance_qty,
+        o.total_variance_value,
+        o.completed_by,
+        o.completed_at,
+        o.cancelled_at,
+        o.id,
+        o.company_id.0
     )
-    .bind(o.status.as_str())
-    .bind(&o.notes)
-    .bind(o.total_variance_qty)
-    .bind(o.total_variance_value)
-    .bind(o.completed_by)
-    .bind(o.completed_at)
-    .bind(o.cancelled_at)
-    .bind(o.id)
-    .bind(o.company_id)
     .execute(db)
     .await?;
     Ok(())
@@ -180,7 +180,7 @@ pub async fn snapshot_items(
     branch_id: i64,
     category_id: Option<i64>,
 ) -> sqlx::Result<u64> {
-    let result = sqlx::query(
+    let result = sqlx::query!(
         "INSERT INTO stock_opname_items (stock_opname_id, product_variant_id, sku, product_name, variant_name, system_stock, unit_cost) \
          SELECT $1, pv.id, pv.sku, p.name, pv.name, COALESCE(s.quantity, 0), \
              COALESCE(NULLIF(pv.last_purchase_cost, 0), pv.standard_cost) \
@@ -188,11 +188,11 @@ pub async fn snapshot_items(
          LEFT JOIN stocks s ON s.product_variant_id = pv.id AND s.branch_id = $3 \
          WHERE p.company_id = $2 AND p.is_active = true AND pv.is_active = true \
            AND ($4::bigint IS NULL OR p.product_category_id = $4)",
+        opname_id,
+        company_id.0,
+        branch_id,
+        category_id
     )
-    .bind(opname_id)
-    .bind(company_id)
-    .bind(branch_id)
-    .bind(category_id)
     .execute(db)
     .await?;
     Ok(result.rows_affected())
@@ -230,18 +230,18 @@ pub async fn update_item(
     i: &StockOpnameItem,
     counted_by: i64,
 ) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE stock_opname_items SET counted_stock = $1, variance_qty = $2, variance_value = $3, \
              notes = $4, counted_by = $5, counted_at = $6, updated_at = NOW() \
          WHERE id = $7",
+        i.counted_stock,
+        i.variance_qty,
+        i.variance_value,
+        i.notes.as_deref(),
+        counted_by,
+        i.counted_at,
+        i.id
     )
-    .bind(i.counted_stock)
-    .bind(i.variance_qty)
-    .bind(i.variance_value)
-    .bind(&i.notes)
-    .bind(counted_by)
-    .bind(i.counted_at)
-    .bind(i.id)
     .execute(db)
     .await?;
     Ok(())
@@ -252,11 +252,12 @@ pub async fn item_stats(
     db: impl PgExecutor<'_>,
     opname_ids: &[i64],
 ) -> sqlx::Result<HashMap<i64, (i64, i64)>> {
-    let rows: Vec<(i64, i64, i64)> = sqlx::query_as(
-        "SELECT stock_opname_id, COUNT(*), COUNT(*) FILTER (WHERE counted_stock IS NOT NULL) \
+    let rows = sqlx::query!(
+"SELECT stock_opname_id, COUNT(*) AS \"total!\", COUNT(*) FILTER (WHERE counted_stock IS NOT NULL) AS \"counted!\" \
          FROM stock_opname_items WHERE stock_opname_id = ANY($1) GROUP BY stock_opname_id",
-    )
-    .bind(opname_ids)
+opname_ids
+)
+.map(|r| (r.stock_opname_id, r.total, r.counted))
     .fetch_all(db)
     .await?;
     Ok(rows

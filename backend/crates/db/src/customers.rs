@@ -93,12 +93,12 @@ pub async fn code_exists(
     code: &str,
     exclude_id: i64,
 ) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM customers WHERE company_id = $1 AND code = $2 AND id != $3)",
+    sqlx::query_scalar!(
+        "SELECT EXISTS(SELECT 1 FROM customers WHERE company_id = $1 AND code = $2 AND id != $3) AS \"exists!\"",
+        company_id.0,
+        code,
+        exclude_id
     )
-    .bind(company_id)
-    .bind(code)
-    .bind(exclude_id)
     .fetch_one(db)
     .await
 }
@@ -145,10 +145,12 @@ pub async fn update(
 
 /// `true` if a row was deleted.
 pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
-    let res = sqlx::query("DELETE FROM customers WHERE company_id = $1 AND id = $2")
-        .bind(company_id)
-        .bind(id)
-        .execute(db)
-        .await?;
+    let res = sqlx::query!(
+        "DELETE FROM customers WHERE company_id = $1 AND id = $2",
+        company_id.0,
+        id
+    )
+    .execute(db)
+    .await?;
     Ok(res.rows_affected() > 0)
 }

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(SUM(amount - refunded_amount), 0) AS \"total!\" FROM payments WHERE order_id = $1 AND status != 'failed'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0718df73ad3280caca6cf3d6f64109b5a4b561b6adf6fe7f58bbe140ccc9b8ab"
+}
