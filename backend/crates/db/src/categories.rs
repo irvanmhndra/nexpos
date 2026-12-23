@@ -4,6 +4,8 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgExecutor, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Category {
     pub id: i64,
@@ -39,7 +41,7 @@ const SELECT: &str = "SELECT c.id, c.code, c.name, c.parent_id, p.name AS parent
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<Category>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -53,7 +55,7 @@ pub async fn get(
 
 pub async fn list(
     db: &sqlx::PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Category>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
@@ -86,7 +88,10 @@ pub async fn list(
 }
 
 /// Every active category, for dropdowns.
-pub async fn all_active(db: impl PgExecutor<'_>, company_id: i64) -> sqlx::Result<Vec<Category>> {
+pub async fn all_active(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+) -> sqlx::Result<Vec<Category>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} WHERE c.company_id = $1 AND c.is_active = true ORDER BY c.sort_order ASC, c.name ASC"
     )))
@@ -97,7 +102,7 @@ pub async fn all_active(db: impl PgExecutor<'_>, company_id: i64) -> sqlx::Resul
 
 pub async fn code_exists(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     code: &str,
     exclude_id: i64,
 ) -> sqlx::Result<bool> {
@@ -111,7 +116,11 @@ pub async fn code_exists(
     .await
 }
 
-pub async fn has_children(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<bool> {
+pub async fn has_children(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    id: i64,
+) -> sqlx::Result<bool> {
     sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM product_categories WHERE company_id = $1 AND parent_id = $2)",
     )
@@ -121,7 +130,11 @@ pub async fn has_children(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> 
     .await
 }
 
-pub async fn has_products(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<bool> {
+pub async fn has_products(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    id: i64,
+) -> sqlx::Result<bool> {
     sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM products WHERE company_id = $1 AND product_category_id = $2)",
     )
@@ -133,7 +146,7 @@ pub async fn has_products(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> 
 
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     c: &CategoryInput<'_>,
 ) -> sqlx::Result<i64> {
     sqlx::query_scalar(
@@ -153,7 +166,7 @@ pub async fn create(
 /// `true` if a row was updated.
 pub async fn update(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     c: &CategoryInput<'_>,
 ) -> sqlx::Result<bool> {
@@ -175,7 +188,7 @@ pub async fn update(
 }
 
 /// `true` if a row was deleted.
-pub async fn delete(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<bool> {
+pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
     let res = sqlx::query("DELETE FROM product_categories WHERE id = $1 AND company_id = $2")
         .bind(id)
         .bind(company_id)

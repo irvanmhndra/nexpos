@@ -8,6 +8,8 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sqlx::PgExecutor;
 
+use crate::CompanyId;
+
 #[derive(Debug, Default, sqlx::FromRow)]
 pub struct OrderStats {
     pub total_revenue: Decimal,
@@ -67,7 +69,7 @@ pub struct HourlySalesRow {
 /// Which `company` and date range a report covers.
 #[derive(Clone, Copy)]
 pub struct Range<'a> {
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub from: &'a str,
     pub to: &'a str,
 }

@@ -5,10 +5,12 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::PgExecutor;
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct CompanySettings {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub tax_enabled: bool,
     pub tax_rate: Decimal,
     pub tax_inclusive: bool,
@@ -27,7 +29,7 @@ pub struct CompanySettings {
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
 ) -> sqlx::Result<Option<CompanySettings>> {
     sqlx::query_as(
         "SELECT id, company_id, tax_enabled, tax_rate, tax_inclusive, rounding_enabled, rounding_amount, \

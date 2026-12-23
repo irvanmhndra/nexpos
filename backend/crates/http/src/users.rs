@@ -11,7 +11,10 @@ use axum::{
     routing::{get, patch},
 };
 use chrono::{DateTime, Utc};
-use nexpos_db::users::{self as db, UserRow};
+use nexpos_db::{
+    CompanyId,
+    users::{self as db, UserRow},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -61,7 +64,7 @@ struct StatusRequest {
 #[derive(Serialize)]
 struct UserResponse {
     id: i64,
-    company_id: i64,
+    company_id: CompanyId,
     role_id: Option<i64>,
     email: String,
     name: String,

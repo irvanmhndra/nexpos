@@ -50,7 +50,11 @@ async fn upload(
     let (ext, content_type) = sniff_image(&bytes)
         .ok_or_else(|| AppError::bad_request("only JPG, PNG, or WEBP images are allowed"))?;
 
-    let key = format!("products/{}/{}{ext}", user.company_id, uuid::Uuid::new_v4());
+    let key = format!(
+        "products/{}/{}{ext}",
+        i64::from(user.company_id),
+        uuid::Uuid::new_v4()
+    );
     let url = storage.upload(&key, content_type, bytes).await?;
     Ok(success(
         StatusCode::CREATED,

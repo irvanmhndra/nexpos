@@ -9,6 +9,8 @@ use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder, types::Json};
 
+use crate::CompanyId;
+
 /// Which companies a staff member may see.
 #[derive(Debug, Clone, Copy)]
 pub struct Scope {
@@ -250,7 +252,7 @@ pub async fn revoke_sessions_of(db: impl PgExecutor<'_>, staff_id: i64) -> sqlx:
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct CompanyRow {
-    pub id: i64,
+    pub id: CompanyId,
     pub code: String,
     pub name: String,
     pub is_active: bool,
@@ -318,7 +320,8 @@ pub async fn list_companies(
     Ok((rows.build_query_as().fetch_all(db).await?, total))
 }
 
-/// One company, or `None` when it doesn't exist or is outside the scope.
+/// One company, or `None` when it doesn't exist or is outside the scope. This is
+/// how an id from a staff member's request becomes a `CompanyId`.
 pub async fn company(db: &PgPool, scope: Scope, id: i64) -> sqlx::Result<Option<CompanyRow>> {
     let mut q = QueryBuilder::new(COMPANY_SELECT);
     q.push(" AND c.id = ").push_bind(id);
@@ -329,7 +332,7 @@ pub async fn company(db: &PgPool, scope: Scope, id: i64) -> sqlx::Result<Option<
 /// Sets `is_active` and returns whether it changed.
 pub async fn set_company_active(
     db: impl PgExecutor<'_>,
-    id: i64,
+    id: CompanyId,
     active: bool,
 ) -> sqlx::Result<bool> {
     let changed = sqlx::query(
@@ -356,7 +359,7 @@ pub struct CompanyUser {
 /// The account support sessions run as: the owner, else the oldest active user.
 pub async fn primary_user(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
 ) -> sqlx::Result<Option<CompanyUser>> {
     sqlx::query_as(
         "SELECT u.id, u.name, u.email, COALESCE(r.code, 'user') AS role, \
@@ -375,7 +378,7 @@ pub async fn mark_impersonation(
     db: impl PgExecutor<'_>,
     session_id: i64,
     staff_id: i64,
-    company_id: i64,
+    company_id: CompanyId,
     reason: &str,
 ) -> sqlx::Result<()> {
     sqlx::query(
@@ -397,7 +400,7 @@ pub struct NewAudit<'a> {
     pub staff_id: i64,
     pub actor_email: &'a str,
     pub action: &'a str,
-    pub company_id: Option<i64>,
+    pub company_id: Option<CompanyId>,
     pub target_type: &'a str,
     pub target_id: Option<i64>,
     pub reason: &'a str,

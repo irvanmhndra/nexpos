@@ -8,6 +8,8 @@ use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder, types::Json};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Product {
     pub id: i64,
@@ -65,7 +67,7 @@ const SELECT: &str = "SELECT p.id, p.name, p.product_category_id AS category_id,
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<Product>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -79,7 +81,7 @@ pub async fn get(
 
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Product>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
@@ -141,7 +143,7 @@ pub async fn variants_of(
 /// A scanned code within a company: barcode matches first, then active variants.
 pub async fn find_by_code(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     code: &str,
 ) -> sqlx::Result<Option<CodeMatch>> {
     sqlx::query_as(
@@ -207,7 +209,7 @@ pub async fn sku_in_other_product(
 /// Barcodes are unique per company. Pass product id 0 on create to check every product.
 pub async fn barcode_in_other_product(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     barcode: &str,
     product_id: i64,
 ) -> sqlx::Result<bool> {
@@ -224,7 +226,7 @@ pub async fn barcode_in_other_product(
 
 pub async fn create_product(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     p: &ProductInput<'_>,
 ) -> sqlx::Result<i64> {
     sqlx::query_scalar(
@@ -244,7 +246,7 @@ pub async fn create_product(
 
 pub async fn update_product(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     p: &ProductInput<'_>,
 ) -> sqlx::Result<()> {
@@ -265,7 +267,11 @@ pub async fn update_product(
     Ok(())
 }
 
-pub async fn delete_product(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<()> {
+pub async fn delete_product(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    id: i64,
+) -> sqlx::Result<()> {
     sqlx::query("DELETE FROM products WHERE id = $1 AND company_id = $2")
         .bind(id)
         .bind(company_id)
@@ -365,7 +371,7 @@ pub struct SaleVariant {
 
 pub async fn variant_for_company(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<SaleVariant>> {
     sqlx::query_as(

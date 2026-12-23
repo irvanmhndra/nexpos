@@ -5,10 +5,12 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::PgExecutor;
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Receipt {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub order_id: i64,
     pub order_no: String,
     pub cashier_id: i64,
@@ -27,7 +29,7 @@ pub struct Receipt {
 }
 
 pub struct NewReceipt<'a> {
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub order_id: i64,
     pub order_no: &'a str,
     pub cashier_id: i64,
@@ -75,7 +77,7 @@ pub async fn save(db: impl PgExecutor<'_>, r: &NewReceipt<'_>) -> sqlx::Result<(
 
 pub async fn by_order(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     order_id: i64,
 ) -> sqlx::Result<Option<Receipt>> {
     sqlx::query_as(

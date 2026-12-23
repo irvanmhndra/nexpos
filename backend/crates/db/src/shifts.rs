@@ -4,10 +4,12 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Shift {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub cashier_id: i64,
     pub status: String,
@@ -36,7 +38,11 @@ pub struct ListFilter<'a> {
 const COLUMNS: &str = "id, company_id, branch_id, cashier_id, status, opening_float, closing_float, \
      expected_cash, actual_cash, cash_difference, notes, opened_at, closed_at, created_at, updated_at";
 
-pub async fn get(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<Option<Shift>> {
+pub async fn get(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    id: i64,
+) -> sqlx::Result<Option<Shift>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM shifts WHERE id = $1 AND company_id = $2"
     )))
@@ -48,7 +54,7 @@ pub async fn get(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Res
 
 pub async fn open_shift(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     cashier_id: i64,
 ) -> sqlx::Result<Option<Shift>> {
@@ -66,7 +72,7 @@ pub async fn open_shift(
 
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     cashier_id: i64,
     opening_float: Decimal,
@@ -108,7 +114,7 @@ pub async fn close(db: impl PgExecutor<'_>, s: &Shift) -> sqlx::Result<()> {
 /// Dates are bound as text and cast, so an unparseable one is an error from Postgres.
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Shift>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {

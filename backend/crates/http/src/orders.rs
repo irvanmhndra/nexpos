@@ -16,6 +16,7 @@ use axum::{
 };
 use chrono::{DateTime, Local, Utc};
 use nexpos_db::{
+    CompanyId,
     company_settings::{self, CompanySettings},
     customers,
     orders::{self as db, ListFilter, NewItem, NewOrder, Order, OrderItem, Payment},
@@ -385,7 +386,7 @@ fn applied_promotion(saved: Option<&Value>) -> Option<AppliedPromotion> {
 /// query each.
 async fn responses(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     orders: Vec<Order>,
 ) -> AppResult<Vec<OrderResponse>> {
     let ids: Vec<i64> = orders.iter().map(|o| o.id).collect();
@@ -450,7 +451,7 @@ async fn responses(
         .collect())
 }
 
-async fn load(db: &PgPool, company_id: i64, id: i64) -> AppResult<OrderResponse> {
+async fn load(db: &PgPool, company_id: CompanyId, id: i64) -> AppResult<OrderResponse> {
     let order = db::get(db, company_id, id).await?.ok_or_else(not_found)?;
     responses(db, company_id, vec![order])
         .await?
@@ -469,7 +470,7 @@ fn customer_not_found() -> AppError {
 
 // ============== Pricing ==============
 
-async fn settings_of(db: impl PgExecutor<'_>, company_id: i64) -> AppResult<CompanySettings> {
+async fn settings_of(db: impl PgExecutor<'_>, company_id: CompanyId) -> AppResult<CompanySettings> {
     Ok(company_settings::get(db, company_id)
         .await?
         .unwrap_or_else(|| crate::company_settings::defaults(company_id)))
@@ -487,7 +488,7 @@ fn price_rules(s: &CompanySettings) -> PriceRules {
 
 async fn sale_variant(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     item: &ItemInput,
 ) -> AppResult<SaleVariant> {
     let id = item
@@ -560,7 +561,7 @@ async fn insert_line(
 /// A failed lookup means no promotion, as in Go.
 async fn best_promotion(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     code: Option<&str>,
     subtotal: Decimal,
 ) -> (Option<Promotion>, Decimal) {
@@ -1298,7 +1299,7 @@ struct ReceiptPayment {
 #[derive(Serialize)]
 struct ReceiptResponse {
     id: i64,
-    company_id: i64,
+    company_id: CompanyId,
     order_id: i64,
     order_no: String,
     cashier_id: i64,
@@ -1348,7 +1349,7 @@ impl TryFrom<Receipt> for ReceiptResponse {
     }
 }
 
-async fn save_receipt(db: &PgPool, company_id: i64, o: &OrderResponse) -> anyhow::Result<()> {
+async fn save_receipt(db: &PgPool, company_id: CompanyId, o: &OrderResponse) -> anyhow::Result<()> {
     let items: Vec<ReceiptItem> = o
         .items
         .iter()

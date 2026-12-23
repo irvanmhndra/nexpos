@@ -4,10 +4,12 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct PurchaseOrder {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub supplier_id: i64,
     pub po_number: String,
@@ -44,7 +46,7 @@ pub struct NewItem<'a> {
 }
 
 pub struct NewPurchaseOrder<'a> {
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub supplier_id: i64,
     pub po_number: &'a str,
@@ -61,7 +63,7 @@ const ITEM_COLUMNS: &str =
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<PurchaseOrder>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -76,7 +78,7 @@ pub async fn get(
 /// Locks the row: a purchase order received twice at once must not double-count.
 pub async fn lock(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<PurchaseOrder>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -91,7 +93,7 @@ pub async fn lock(
 /// `PO-<prefix>-NNNN`: the company's count for the day, plus one.
 pub async fn next_number(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     date_prefix: &str,
 ) -> sqlx::Result<String> {
     let prefix = format!("PO-{date_prefix}-");
@@ -107,7 +109,7 @@ pub async fn next_number(
 
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     status: &str,
     supplier_id: Option<i64>,
     limit: i64,

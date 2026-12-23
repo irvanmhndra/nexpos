@@ -6,10 +6,12 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct StockOpname {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub opname_number: String,
     pub status: String,
@@ -50,7 +52,7 @@ const ITEM_COLUMNS: &str = "id, stock_opname_id, product_variant_id, sku, produc
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<StockOpname>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -65,7 +67,7 @@ pub async fn get(
 /// Locks the row: completing twice at once must not apply the count twice.
 pub async fn lock(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<StockOpname>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -80,7 +82,7 @@ pub async fn lock(
 /// `OPN-<prefix>-NNNN`: the company's count for the day, plus one.
 pub async fn next_number(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     date_prefix: &str,
 ) -> sqlx::Result<String> {
     let prefix = format!("OPN-{date_prefix}-");
@@ -96,7 +98,7 @@ pub async fn next_number(
 
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     status: &str,
     branch_id: Option<i64>,
     limit: i64,
@@ -126,7 +128,7 @@ pub async fn list(
 
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     number: &str,
     notes: Option<&str>,
@@ -172,7 +174,7 @@ pub async fn update(db: impl PgExecutor<'_>, o: &StockOpname) -> sqlx::Result<()
 pub async fn snapshot_items(
     db: impl PgExecutor<'_>,
     opname_id: i64,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     category_id: Option<i64>,
 ) -> sqlx::Result<u64> {

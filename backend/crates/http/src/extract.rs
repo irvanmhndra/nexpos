@@ -11,7 +11,7 @@ use axum::{
     http::{Method, StatusCode, header, request::Parts},
 };
 use chrono::Utc;
-use nexpos_db::auth as db;
+use nexpos_db::{CompanyId, auth as db};
 use nexpos_domain::auth::hash_token;
 use serde::de::DeserializeOwned;
 
@@ -317,7 +317,7 @@ pub struct AuthUser {
     /// The session this request was made with.
     pub session_id: i64,
     pub user_id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: Option<i64>,
     /// The platform staff member who opened this session, for support sessions.
     pub impersonated_by: Option<i64>,

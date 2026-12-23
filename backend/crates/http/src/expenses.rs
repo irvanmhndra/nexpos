@@ -12,7 +12,10 @@ use axum::{
     routing::{get, put},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use nexpos_db::expenses::{self as db, Expense, ExpenseCategory, ExpenseFilter, ExpenseInput};
+use nexpos_db::{
+    CompanyId,
+    expenses::{self as db, Expense, ExpenseCategory, ExpenseFilter, ExpenseInput},
+};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -278,7 +281,7 @@ fn not_found() -> AppError {
 /// The category must be the company's (404), then the branch (400), in Go's order.
 async fn check_references(
     state: &AppState,
-    company_id: i64,
+    company_id: CompanyId,
     input: &ExpenseInput<'_>,
 ) -> AppResult<()> {
     if let Some(category_id) = input.category_id

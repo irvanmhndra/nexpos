@@ -7,10 +7,12 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct DailySettlement {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub settlement_date: NaiveDate,
     pub status: String,
@@ -44,7 +46,7 @@ pub struct MethodTotals {
 }
 
 pub struct NewSettlement<'a> {
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub settlement_date: &'a str,
     pub total_sales: Decimal,
@@ -70,7 +72,7 @@ const ITEM_COLUMNS: &str = "id, daily_settlement_id, payment_method, expected_am
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<DailySettlement>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -84,7 +86,7 @@ pub async fn get(
 
 pub async fn exists_for_date(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     date: &str,
 ) -> sqlx::Result<bool> {
@@ -101,7 +103,7 @@ pub async fn exists_for_date(
 
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<DailySettlement>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
@@ -244,7 +246,7 @@ pub async fn update_item(db: impl PgExecutor<'_>, i: &DailySettlementItem) -> sq
 /// on the day it was issued.
 pub async fn payment_breakdown(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     date: &str,
 ) -> sqlx::Result<Vec<MethodTotals>> {
@@ -271,7 +273,7 @@ pub async fn payment_breakdown(
 
 pub async fn expenses_total(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     date: &str,
 ) -> sqlx::Result<Decimal> {

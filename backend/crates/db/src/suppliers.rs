@@ -3,6 +3,8 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Supplier {
     pub id: i64,
@@ -41,7 +43,7 @@ const COLUMNS: &str =
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<Supplier>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -55,7 +57,7 @@ pub async fn get(
 
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Supplier>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
@@ -92,7 +94,7 @@ pub async fn list(
 /// Whether another supplier of the company has this code.
 pub async fn code_taken(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     code: &str,
     exclude_id: i64,
 ) -> sqlx::Result<bool> {
@@ -108,7 +110,7 @@ pub async fn code_taken(
 
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     s: &SupplierInput<'_>,
 ) -> sqlx::Result<Supplier> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -130,7 +132,7 @@ pub async fn create(
 
 pub async fn update(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     s: &SupplierInput<'_>,
 ) -> sqlx::Result<Option<Supplier>> {
@@ -154,7 +156,7 @@ pub async fn update(
 }
 
 /// `true` if a row was deleted.
-pub async fn delete(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<bool> {
+pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
     let res = sqlx::query("DELETE FROM suppliers WHERE id = $1 AND company_id = $2")
         .bind(id)
         .bind(company_id)

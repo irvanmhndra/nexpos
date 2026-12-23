@@ -3,7 +3,10 @@
 
 use axum::{Router, extract::State, http::StatusCode, routing::get};
 use chrono::{DateTime, Utc};
-use nexpos_db::company_settings::{self as db, CompanySettings};
+use nexpos_db::{
+    CompanyId,
+    company_settings::{self as db, CompanySettings},
+};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -39,7 +42,7 @@ struct UpdateRequest {
 #[derive(Serialize)]
 struct SettingsResponse {
     id: i64,
-    company_id: i64,
+    company_id: CompanyId,
     tax_enabled: bool,
     #[serde(serialize_with = "crate::money::serialize")]
     tax_rate: Decimal,
@@ -84,7 +87,7 @@ impl From<CompanySettings> for SettingsResponse {
 }
 
 /// What a company has before its settings are first saved: id 0 and Go's zero time.
-pub(crate) fn defaults(company_id: i64) -> CompanySettings {
+pub(crate) fn defaults(company_id: CompanyId) -> CompanySettings {
     CompanySettings {
         id: 0,
         company_id,

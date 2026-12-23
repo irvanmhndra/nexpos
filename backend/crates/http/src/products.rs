@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use axum::{Router, extract::State, http::StatusCode, routing::get};
 use chrono::{DateTime, Utc};
 use nexpos_db::{
-    categories,
+    CompanyId, categories,
     products::{self as db, ListFilter, Product, ProductInput, Variant, VariantInput},
 };
 use rust_decimal::Decimal;
@@ -142,7 +142,7 @@ fn to_response(p: Product, variants: &mut HashMap<i64, Vec<Variant>>) -> Product
     }
 }
 
-async fn load(state: &AppState, company_id: i64, id: i64) -> AppResult<ProductResponse> {
+async fn load(state: &AppState, company_id: CompanyId, id: i64) -> AppResult<ProductResponse> {
     let product = db::get(&state.db, company_id, id)
         .await?
         // Go's message is "Product not found not found" (see `branches::not_found`).
@@ -374,7 +374,7 @@ impl ProductRequest {
 /// products. Pass product id 0 on create.
 async fn check_barcodes(
     state: &AppState,
-    company_id: i64,
+    company_id: CompanyId,
     product_id: i64,
     variants: &[VariantRequest],
 ) -> AppResult<()> {
@@ -396,7 +396,7 @@ async fn check_barcodes(
 
 async fn check_category(
     state: &AppState,
-    company_id: i64,
+    company_id: CompanyId,
     category_id: Option<i64>,
 ) -> AppResult<()> {
     if let Some(id) = category_id

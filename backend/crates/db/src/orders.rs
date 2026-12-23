@@ -8,10 +8,12 @@ use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder, types::Json};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Order {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub order_no: String,
     pub customer_id: Option<i64>,
@@ -74,7 +76,7 @@ pub struct Payment {
 }
 
 pub struct NewOrder<'a> {
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub order_no: &'a str,
     pub customer_id: Option<i64>,
@@ -136,7 +138,11 @@ const ITEM_COLUMNS: &str = "id, order_id, product_id, product_variant_id, sku, p
 const PAYMENT_COLUMNS: &str = "id, order_id, method, amount, reference_no, status, refunded_amount, \
      refunded_at, refund_reason, paid_at";
 
-pub async fn get(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<Option<Order>> {
+pub async fn get(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    id: i64,
+) -> sqlx::Result<Option<Order>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM orders WHERE id = $1 AND company_id = $2"
     )))
@@ -150,7 +156,7 @@ pub async fn get(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Res
 /// order run one after another.
 pub async fn lock(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<Order>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -166,7 +172,7 @@ pub async fn lock(
 /// bound as text and cast, so an unparseable one is an error from Postgres.
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Order>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
@@ -279,7 +285,7 @@ pub async fn update(db: impl PgExecutor<'_>, o: &Order) -> sqlx::Result<()> {
 /// `ORD-<prefix>-NNNN`: one past the highest number of the day for the branch.
 pub async fn next_order_no(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     date_prefix: &str,
 ) -> String {
@@ -377,7 +383,7 @@ pub async fn payments_by_order(
 
 pub async fn customer_names(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     ids: &[i64],
 ) -> sqlx::Result<HashMap<i64, String>> {
     let rows: Vec<(i64, String)> =
@@ -391,7 +397,7 @@ pub async fn customer_names(
 
 pub async fn user_names(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     ids: &[i64],
 ) -> sqlx::Result<HashMap<i64, String>> {
     let rows: Vec<(i64, String)> =

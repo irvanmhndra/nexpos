@@ -3,7 +3,10 @@
 
 use axum::{Router, extract::State, http::StatusCode, routing::get};
 use chrono::{DateTime, Utc};
-use nexpos_db::branches::{self as db, Branch, BranchInput, ListFilter};
+use nexpos_db::{
+    CompanyId,
+    branches::{self as db, Branch, BranchInput, ListFilter},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -197,7 +200,7 @@ async fn destroy(
 /// another company's is 403.
 pub(crate) async fn check_owned(
     db: impl sqlx::PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
 ) -> AppResult<()> {
     match db::owner(db, branch_id).await? {

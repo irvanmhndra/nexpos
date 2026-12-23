@@ -4,6 +4,8 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Promotion {
     pub id: i64,
@@ -53,7 +55,7 @@ const COLUMNS: &str = "id, code, name, description, type, discount_type, discoun
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<Promotion>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -67,7 +69,7 @@ pub async fn get(
 
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Promotion>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
@@ -121,7 +123,7 @@ pub async fn list(
 
 pub async fn code_exists(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     code: &str,
     exclude_id: i64,
 ) -> sqlx::Result<bool> {
@@ -138,7 +140,7 @@ pub async fn code_exists(
 /// Returns the new row's `(id, created_at, updated_at)`.
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     p: &PromotionInput<'_>,
 ) -> sqlx::Result<(i64, DateTime<Utc>, DateTime<Utc>)> {
     sqlx::query_as(
@@ -167,7 +169,7 @@ pub async fn create(
 /// Returns the new `updated_at`, or `None` if there is no such promotion.
 pub async fn update(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     p: &PromotionInput<'_>,
 ) -> sqlx::Result<Option<DateTime<Utc>>> {
@@ -195,7 +197,7 @@ pub async fn update(
     .await
 }
 
-pub async fn delete(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<bool> {
+pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
     let res = sqlx::query("DELETE FROM promotions WHERE id = $1 AND company_id = $2")
         .bind(id)
         .bind(company_id)
@@ -206,7 +208,7 @@ pub async fn delete(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::
 
 pub async fn by_code(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     code: &str,
 ) -> sqlx::Result<Option<Promotion>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -221,7 +223,7 @@ pub async fn by_code(
 /// Running now, highest priority first.
 pub async fn active(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     now: DateTime<Utc>,
 ) -> sqlx::Result<Vec<Promotion>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(

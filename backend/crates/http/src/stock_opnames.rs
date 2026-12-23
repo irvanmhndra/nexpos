@@ -9,6 +9,7 @@ use axum::{
 };
 use chrono::{DateTime, Local, Utc};
 use nexpos_db::{
+    CompanyId,
     stock::{self, NewMovement},
     stock_opnames::{self as db, StockOpname, StockOpnameItem},
 };
@@ -170,7 +171,7 @@ fn not_editable() -> AppError {
     AppError::bad_request("Cannot edit items on a completed or cancelled opname")
 }
 
-async fn load(db: &PgPool, company_id: i64, id: i64) -> AppResult<OpnameResponse> {
+async fn load(db: &PgPool, company_id: CompanyId, id: i64) -> AppResult<OpnameResponse> {
     let opname = db::get(db, company_id, id).await?.ok_or_else(not_found)?;
     let items = db::items_of(db, opname.id).await?;
     let stats = db::item_stats(db, &[opname.id]).await?;

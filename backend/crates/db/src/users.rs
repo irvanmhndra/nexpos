@@ -3,10 +3,12 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgExecutor, PgPool};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct UserRow {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub role_id: Option<i64>,
     pub email: String,
     pub name: String,
@@ -19,7 +21,7 @@ const COLUMNS: &str = "id, company_id, role_id, email, name, status, created_at,
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<UserRow>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -33,7 +35,7 @@ pub async fn get(
 
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     limit: i64,
     offset: i64,
 ) -> sqlx::Result<(Vec<UserRow>, i64)> {
@@ -67,7 +69,7 @@ pub async fn email_taken(
 /// A new active user with no role.
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     email: &str,
     password_hash: &str,
     name: &str,
@@ -87,7 +89,7 @@ pub async fn create(
 /// `true` if a row was updated.
 pub async fn update(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     email: &str,
     name: &str,
@@ -105,7 +107,7 @@ pub async fn update(
 /// `true` if a row was updated.
 pub async fn update_status(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     status: &str,
 ) -> sqlx::Result<bool> {
@@ -121,7 +123,7 @@ pub async fn update_status(
 }
 
 /// `true` if a row was deleted.
-pub async fn delete(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<bool> {
+pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
     let res = sqlx::query("DELETE FROM users WHERE id = $1 AND company_id = $2")
         .bind(id)
         .bind(company_id)

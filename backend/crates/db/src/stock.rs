@@ -5,6 +5,8 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, Copy, sqlx::FromRow)]
 pub struct StockLevel {
     pub quantity: i32,
@@ -164,7 +166,7 @@ pub struct InventoryFilter<'a> {
 /// stock row still shows, at zero; without a branch nothing joins.
 pub async fn list_inventory(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &InventoryFilter<'_>,
 ) -> sqlx::Result<(Vec<InventoryRow>, i64)> {
     let from = |q: &mut QueryBuilder<Postgres>| {
@@ -234,7 +236,7 @@ pub async fn list_inventory(
 
 pub async fn inventory_stats(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
 ) -> sqlx::Result<InventoryStats> {
     let mut q = QueryBuilder::<Postgres>::new(
@@ -301,7 +303,7 @@ pub struct MovementFilter<'a> {
 
 pub async fn list_movements(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &MovementFilter<'_>,
 ) -> sqlx::Result<(Vec<MovementRow>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
@@ -362,7 +364,7 @@ pub async fn list_movements(
 /// Movements since `since` (the start of the month).
 pub async fn movement_stats(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     since: DateTime<Utc>,
 ) -> sqlx::Result<MovementStats> {

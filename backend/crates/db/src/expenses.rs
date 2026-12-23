@@ -5,6 +5,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct ExpenseCategory {
     pub id: i64,
@@ -61,7 +63,7 @@ const CATEGORY_COLUMNS: &str = "id, name, description, created_at, updated_at";
 
 pub async fn get_category(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<ExpenseCategory>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -75,7 +77,7 @@ pub async fn get_category(
 
 pub async fn list_categories(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     search: &str,
     limit: i64,
     offset: i64,
@@ -101,7 +103,7 @@ pub async fn list_categories(
 
 pub async fn create_category(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     name: &str,
     description: Option<&str>,
 ) -> sqlx::Result<ExpenseCategory> {
@@ -118,7 +120,7 @@ pub async fn create_category(
 
 pub async fn update_category(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     name: &str,
     description: Option<&str>,
@@ -137,7 +139,7 @@ pub async fn update_category(
 
 pub async fn delete_category(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<bool> {
     let res = sqlx::query("DELETE FROM expense_categories WHERE id = $1 AND company_id = $2")
@@ -153,7 +155,7 @@ pub async fn delete_category(
 const EXPENSE_COLUMNS: &str = "id, branch_id, category_id, amount, description, reference_no, expense_date, \
      recorded_by, notes, created_at, updated_at";
 
-fn push_filter(q: &mut QueryBuilder<Postgres>, company_id: i64, f: ExpenseFilter<'_>) {
+fn push_filter(q: &mut QueryBuilder<Postgres>, company_id: CompanyId, f: ExpenseFilter<'_>) {
     q.push(" WHERE company_id = ").push_bind(company_id);
     if let Some(branch_id) = f.branch_id {
         q.push(" AND branch_id = ").push_bind(branch_id);
@@ -175,7 +177,7 @@ fn push_filter(q: &mut QueryBuilder<Postgres>, company_id: i64, f: ExpenseFilter
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<Expense>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -189,7 +191,7 @@ pub async fn get(
 
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: ExpenseFilter<'_>,
     limit: i64,
     offset: i64,
@@ -210,7 +212,7 @@ pub async fn list(
 /// Returns the new row's `(id, created_at, updated_at)`.
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     recorded_by: i64,
     e: &ExpenseInput<'_>,
 ) -> sqlx::Result<(i64, DateTime<Utc>, DateTime<Utc>)> {
@@ -234,7 +236,7 @@ pub async fn create(
 
 pub async fn update(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     e: &ExpenseInput<'_>,
 ) -> sqlx::Result<Option<Expense>> {
@@ -256,7 +258,7 @@ pub async fn update(
     .await
 }
 
-pub async fn delete(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<bool> {
+pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
     let res = sqlx::query("DELETE FROM expenses WHERE id = $1 AND company_id = $2")
         .bind(id)
         .bind(company_id)
@@ -265,7 +267,11 @@ pub async fn delete(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::
     Ok(res.rows_affected() > 0)
 }
 
-pub async fn total(db: &PgPool, company_id: i64, f: ExpenseFilter<'_>) -> sqlx::Result<Decimal> {
+pub async fn total(
+    db: &PgPool,
+    company_id: CompanyId,
+    f: ExpenseFilter<'_>,
+) -> sqlx::Result<Decimal> {
     let mut q = QueryBuilder::new("SELECT COALESCE(SUM(amount), 0) FROM expenses");
     push_filter(&mut q, company_id, f);
     q.build_query_scalar().fetch_one(db).await
@@ -274,7 +280,7 @@ pub async fn total(db: &PgPool, company_id: i64, f: ExpenseFilter<'_>) -> sqlx::
 /// Totals per category that has expenses in the filter, by category name.
 pub async fn totals_by_category(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: ExpenseFilter<'_>,
 ) -> sqlx::Result<Vec<CategoryTotal>> {
     let mut q = QueryBuilder::new(
@@ -291,7 +297,7 @@ pub async fn totals_by_category(
 /// The total and count of expenses with no category.
 pub async fn uncategorized(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: ExpenseFilter<'_>,
 ) -> sqlx::Result<(Decimal, i64)> {
     let mut q = QueryBuilder::new("SELECT COALESCE(SUM(amount), 0), COUNT(*) FROM expenses");
@@ -303,7 +309,7 @@ pub async fn uncategorized(
 /// Whether a branch belongs to the company.
 pub async fn own_branch(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
 ) -> sqlx::Result<bool> {
     sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM branches WHERE company_id = $1 AND id = $2)")

@@ -4,10 +4,12 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgExecutor};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct User {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub role_id: Option<i64>,
     pub email: String,
     pub password_hash: String,
@@ -22,6 +24,13 @@ impl User {
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
+pub struct Company {
+    pub id: CompanyId,
+    pub code: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Named {
     pub id: i64,
     pub code: String,
@@ -32,7 +41,7 @@ pub struct Named {
 pub struct Session {
     pub id: i64,
     pub user_id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: Option<i64>,
     pub access_token_expires_at: DateTime<Utc>,
     pub refresh_token_expires_at: DateTime<Utc>,
@@ -43,7 +52,7 @@ pub struct Session {
 
 pub struct NewSession<'a> {
     pub user_id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: Option<i64>,
     pub access_token_hash: &'a str,
     pub access_token_expires_at: DateTime<Utc>,
@@ -84,7 +93,7 @@ pub async fn system_role(
         .await
 }
 
-pub async fn company(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<Named> {
+pub async fn company(db: impl PgExecutor<'_>, id: CompanyId) -> sqlx::Result<Company> {
     sqlx::query_as("SELECT id, code, name FROM companies WHERE id = $1")
         .bind(id)
         .fetch_one(db)
@@ -106,7 +115,7 @@ pub async fn create_company(
     db: impl PgExecutor<'_>,
     code: &str,
     name: &str,
-) -> sqlx::Result<Named> {
+) -> sqlx::Result<Company> {
     sqlx::query_as(
         "INSERT INTO companies (code, name, is_active, created_at, updated_at) \
          VALUES ($1, $2, true, NOW(), NOW()) RETURNING id, code, name",
@@ -119,7 +128,7 @@ pub async fn create_company(
 
 pub async fn create_branch(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     code: &str,
     name: &str,
 ) -> sqlx::Result<Named> {
@@ -136,7 +145,7 @@ pub async fn create_branch(
 
 pub async fn create_user(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     role_id: i64,
     email: &str,
     password_hash: &str,
@@ -257,7 +266,7 @@ pub async fn revoke_session(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<()
 pub struct AuthContext {
     pub id: i64,
     pub user_id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: Option<i64>,
     pub access_token_expires_at: DateTime<Utc>,
     pub company_active: bool,
@@ -281,7 +290,7 @@ pub async fn auth_context(
     .await
 }
 
-pub async fn company_is_active(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<bool> {
+pub async fn company_is_active(db: impl PgExecutor<'_>, id: CompanyId) -> sqlx::Result<bool> {
     sqlx::query_scalar("SELECT is_active FROM companies WHERE id = $1")
         .bind(id)
         .fetch_one(db)
