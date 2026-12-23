@@ -89,8 +89,16 @@ export function RegisterPage() {
     try {
       await register(formData.name, formData.email, formData.password);
       navigate('/');
-    } catch {
-      setError('Pendaftaran gagal. Email mungkin sudah terdaftar.');
+    } catch (err) {
+      // No status: the server never answered, which says nothing about the email.
+      const status = (err as { status?: number }).status;
+      setError(
+        status === 429
+          ? 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.'
+          : status && status < 500
+            ? 'Pendaftaran gagal. Email mungkin sudah terdaftar.'
+            : 'Server tidak bisa dihubungi. Coba lagi sebentar lagi.'
+      );
     } finally {
       setIsLoading(false);
     }

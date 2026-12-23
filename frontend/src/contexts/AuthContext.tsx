@@ -86,7 +86,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await response.json();
 
     if (!response.ok || !result.success) {
-      throw new Error(result.message || 'Pendaftaran gagal');
+      throw Object.assign(new Error(result.message || 'Pendaftaran gagal'), {
+        status: response.status,
+      });
     }
 
     // Backend wraps response in { success, message, data, meta }
