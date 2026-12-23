@@ -23,7 +23,7 @@ jobs:
   install:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Copy the config to the VPS
         uses: appleboy/scp-action@v1
