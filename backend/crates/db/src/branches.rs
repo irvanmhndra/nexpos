@@ -28,6 +28,8 @@ pub struct BranchInput<'a> {
 pub struct ListFilter<'a> {
     pub search: &'a str,
     pub is_active: Option<bool>,
+    /// Only these branches; `None` for all.
+    pub only: Option<&'a [i64]>,
     pub limit: i64,
     pub offset: i64,
 }
@@ -70,6 +72,9 @@ pub async fn list(
         }
         if let Some(active) = f.is_active {
             q.push(" AND is_active = ").push_bind(active);
+        }
+        if let Some(only) = f.only {
+            q.push(" AND id = ANY(").push_bind(only.to_vec()).push(")");
         }
     };
 

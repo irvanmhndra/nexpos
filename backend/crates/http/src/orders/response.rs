@@ -27,8 +27,12 @@ pub(super) struct ItemResponse {
     pub(super) variant_attributes: Option<Value>,
     #[serde(serialize_with = "crate::money::serialize")]
     pub(super) unit_price: Decimal,
-    #[serde(serialize_with = "crate::money::serialize")]
-    pub(super) unit_cost: Decimal,
+    /// Left out, like `cogs_amount`, for who may not see costs.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::money::serialize_some"
+    )]
+    pub(super) unit_cost: Option<Decimal>,
     pub(super) quantity: i32,
     #[serde(serialize_with = "crate::money::serialize")]
     pub(super) discount_amount: Decimal,
@@ -36,12 +40,15 @@ pub(super) struct ItemResponse {
     pub(super) tax_amount: Decimal,
     #[serde(serialize_with = "crate::money::serialize")]
     pub(super) subtotal: Decimal,
-    #[serde(serialize_with = "crate::money::serialize")]
-    pub(super) cogs_amount: Decimal,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::money::serialize_some"
+    )]
+    pub(super) cogs_amount: Option<Decimal>,
 }
 
-impl From<OrderItem> for ItemResponse {
-    fn from(i: OrderItem) -> Self {
+impl ItemResponse {
+    fn new(i: OrderItem, costs: bool) -> Self {
         Self {
             id: i.id,
             product_id: i.product_id,
@@ -51,12 +58,12 @@ impl From<OrderItem> for ItemResponse {
             variant_name: i.variant_name,
             variant_attributes: i.variant_attributes.map(|a| go_numbers(a.0)),
             unit_price: i.unit_price,
-            unit_cost: i.unit_cost,
+            unit_cost: costs.then_some(i.unit_cost),
             quantity: i.quantity,
             discount_amount: i.discount_amount,
             tax_amount: i.tax_amount,
             subtotal: i.subtotal,
-            cogs_amount: i.cogs_amount,
+            cogs_amount: costs.then_some(i.cogs_amount),
         }
     }
 }
@@ -220,6 +227,7 @@ pub(super) async fn responses(
     db: &PgPool,
     company_id: CompanyId,
     orders: Vec<Order>,
+    costs: bool,
 ) -> AppResult<Vec<OrderResponse>> {
     let ids: Vec<i64> = orders.iter().map(|o| o.id).collect();
     let customer_ids: Vec<i64> = orders.iter().filter_map(|o| o.customer_id).collect();
@@ -253,7 +261,7 @@ pub(super) async fn responses(
                     .remove(&o.id)
                     .unwrap_or_default()
                     .into_iter()
-                    .map(ItemResponse::from)
+                    .map(|i| ItemResponse::new(i, costs))
                     .collect(),
                 payments: payments.into_iter().map(PaymentResponse::from).collect(),
                 id: o.id,

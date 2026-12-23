@@ -44,6 +44,8 @@ struct CreateRequest {
     name: Option<String>,
     /// Staff when left out.
     role_id: Option<i64>,
+    /// Where they work, the first being where they start. Empty for everywhere.
+    branch_ids: Option<Vec<i64>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -52,6 +54,7 @@ struct UpdateRequest {
     email: Option<String>,
     name: Option<String>,
     role_id: Option<i64>,
+    branch_ids: Option<Vec<i64>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -68,6 +71,9 @@ struct UserResponse {
     email: String,
     name: String,
     status: String,
+    all_branches: bool,
+    /// Empty for someone who works in all branches.
+    branch_ids: Vec<i64>,
     #[serde(serialize_with = "crate::time::serialize")]
     created_at: DateTime<Utc>,
     #[serde(serialize_with = "crate::time::serialize")]
@@ -83,6 +89,8 @@ impl From<UserRow> for UserResponse {
             email: u.email,
             name: u.name,
             status: u.status,
+            all_branches: u.all_branches,
+            branch_ids: u.branch_ids,
             created_at: u.created_at,
             updated_at: u.updated_at,
         }
@@ -117,6 +125,7 @@ impl From<app::Error> for AppError {
                 Self::bad_request(err.to_string())
             }
             Error::AssignOwner | Error::ChangeOwner => Self::Forbidden(err.to_string()),
+            Error::Branch(err) => Self::bad_request(err.to_string()),
             Error::EmailTaken => Self::email_already_exists(),
             Error::Database(err) => err.into(),
         }
@@ -188,6 +197,7 @@ async fn create(
         email: &email,
         password_hash: &password_hash,
         name: &name,
+        branch_ids: req.branch_ids.as_deref().unwrap_or_default(),
     };
     let row = app::create(&state.db, (&user).into(), &new).await?;
     Ok(success(
@@ -220,8 +230,9 @@ async fn update(
     RawId(id): RawId,
     body: Result<JsonBody<UpdateRequest>, AppError>,
 ) -> AppResult<Reply<UserResponse>> {
-    let own_profile = |role_id: Option<i64>| id.parse() == Ok(user.user_id) && role_id.is_none();
-    if !own_profile(body.as_ref().ok().and_then(|b| b.0.role_id)) {
+    let own_profile = id.parse() == Ok(user.user_id)
+        && matches!(&body, Ok(JsonBody(b)) if b.role_id.is_none() && b.branch_ids.is_none());
+    if !own_profile {
         require::<UsersUpdate>(&state, &user).await?;
     }
     let id = parse_user_id(&id)?;
@@ -238,6 +249,7 @@ async fn update(
         role_id: req.role_id,
         email,
         name,
+        branch_ids: req.branch_ids.as_deref(),
     };
     let row = app::update(&state.db, (&user).into(), id, &changes).await?;
     Ok(success(

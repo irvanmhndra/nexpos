@@ -24,6 +24,9 @@ There is no seed command: register a company in the app.
 - **Migrations live in `backend-go/migrations`**, also new ones. The rest of `backend-go/` is retired: it is a test suite, not a place for features.
 - Answers must stay as Go gave them: `crates/http/src/{envelope,error,money,time}.rs`. Don't tidy a format or message that looks odd.
 - Every route names the permission it takes (`Can<P>` in `crates/http/src/access.rs`). A new permission needs a migration that grants it to the existing roles, the same rows in `backend-go/tests/testutil/db.go`, and an entry in `frontend/src/utils/permissions.ts`.
+- A user may be limited to some branches (`users.all_branches`, `user_branches`); whoever has `branches.manage` never is. A route staff can reach that takes or returns a branch checks `AuthUser::works_in` / `branch_filter`, and an order at another branch is a 404.
+- Costs (`standard_cost`, `unit_cost`, `cogs_amount`, stock value) are left out of the answer unless `access::sees_costs`. A new field that tells a cost goes through it too.
+- Cash belongs to the shift in `payments.shift_id` / `refund_shift_id`, chosen in `nexpos_app::shifts::drawer`; never add up a branch's cash by time.
 - Sessions run in `DB_TIMEZONE`, because the SQL depends on it. sqlx alone would use UTC.
 - The mock API (msw) can be on in development. Turn it off to see the real one.
 - UI copy is Indonesian.

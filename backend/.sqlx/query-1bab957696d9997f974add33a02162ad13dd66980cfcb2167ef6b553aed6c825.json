@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_branches (user_id, branch_id, is_default) SELECT $1, b.id, b.position = 1 FROM UNNEST($2::bigint[]) WITH ORDINALITY AS b(id, position)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1bab957696d9997f974add33a02162ad13dd66980cfcb2167ef6b553aed6c825"
+}

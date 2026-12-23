@@ -21,7 +21,7 @@ use crate::{
     AppError, AppResult, AppState,
     access::{ShiftsManage, allows},
     envelope::{Pagination, Reply, success, success_with_pagination},
-    extract::{AuthUser, JsonBody, Rule, Validator},
+    extract::{AuthUser, JsonBody, Rule, Validator, not_your_branch},
     params::{QueryParams, RawId, parse_id},
 };
 
@@ -163,6 +163,9 @@ async fn open(
         .decimal("opening_float", req.opening_float, &[Rule::Min(0)])
         .finish()?;
     branches::check_owned(&state.db, user.company_id, branch_id).await?;
+    if !user.works_in(branch_id) {
+        return Err(not_your_branch());
+    }
     if db::open_shift(&state.db, user.company_id, branch_id, user.user_id)
         .await?
         .is_some()

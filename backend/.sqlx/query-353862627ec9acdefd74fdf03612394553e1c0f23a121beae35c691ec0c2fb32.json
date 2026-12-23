@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(SUM(amount) FILTER (WHERE shift_id = $1), 0) - COALESCE(SUM(refunded_amount) FILTER (WHERE refund_shift_id = $1), 0) AS \"cash!\" FROM payments WHERE (shift_id = $1 OR refund_shift_id = $1) AND method = 'cash' AND status != 'failed'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cash!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "353862627ec9acdefd74fdf03612394553e1c0f23a121beae35c691ec0c2fb32"
+}

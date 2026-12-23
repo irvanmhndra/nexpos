@@ -15,7 +15,7 @@ use crate::{
     AppError, AppResult, AppState,
     access::{Can, OrdersView},
     envelope::{Reply, success},
-    params::{RawId, parse_id},
+    params::RawId,
 };
 
 #[derive(Serialize, Deserialize)]
@@ -167,7 +167,7 @@ pub(super) async fn receipt(
     Can(user, _): Can<OrdersView>,
     RawId(id): RawId,
 ) -> AppResult<Reply<ReceiptResponse>> {
-    let id = parse_id(&id, "order")?;
+    let id = super::find(&state, &user, &id).await?;
     let row = receipts::by_order(&state.db, user.company_id, id)
         .await?
         .ok_or_else(|| AppError::not_found("receipt"))?;

@@ -139,6 +139,8 @@ pub struct ListFilter<'a> {
     pub customer_id: Option<i64>,
     pub date_from: Option<&'a str>,
     pub date_to: Option<&'a str>,
+    /// Only orders of these branches; `None` for all.
+    pub branches: Option<&'a [i64]>,
     pub limit: i64,
     pub offset: i64,
 }
@@ -169,6 +171,20 @@ pub async fn get(
     .await
 }
 
+pub async fn branch_of(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    id: i64,
+) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar!(
+        "SELECT branch_id FROM orders WHERE id = $1 AND company_id = $2",
+        id,
+        company_id.0
+    )
+    .fetch_optional(db)
+    .await
+}
+
 /// Locks the row until the transaction ends, so concurrent state changes on an
 /// order run one after another.
 pub async fn lock(
@@ -194,6 +210,11 @@ pub async fn list(
 ) -> sqlx::Result<(Vec<Order>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
         q.push(" WHERE company_id = ").push_bind(company_id);
+        if let Some(branches) = f.branches {
+            q.push(" AND branch_id = ANY(")
+                .push_bind(branches.to_vec())
+                .push(")");
+        }
         if !f.search.is_empty() {
             q.push(" AND order_no ILIKE ")
                 .push_bind(format!("%{}%", f.search));

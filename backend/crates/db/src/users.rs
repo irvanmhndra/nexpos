@@ -1,7 +1,7 @@
 //! Managing `users` within a company, like the Go `userRepository`.
 
 use chrono::{DateTime, Utc};
-use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
+use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 
 use crate::CompanyId;
 
@@ -13,11 +13,17 @@ pub struct UserRow {
     pub email: String,
     pub name: String,
     pub status: String,
+    pub all_branches: bool,
+    /// The branches of a user who doesn't work in all of them, the default first.
+    pub branch_ids: Vec<i64>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
-const COLUMNS: &str = "id, company_id, role_id, email, name, status, created_at, updated_at";
+const COLUMNS: &str = "id, company_id, role_id, email, name, status, all_branches, created_at, updated_at, \
+     CASE WHEN all_branches THEN '{}' ELSE ARRAY( \
+         SELECT ub.branch_id FROM user_branches ub WHERE ub.user_id = users.id \
+         ORDER BY ub.is_default DESC, ub.branch_id) END AS branch_ids";
 
 pub async fn get(
     db: impl PgExecutor<'_>,
@@ -160,4 +166,32 @@ pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> 
     .execute(db)
     .await?;
     Ok(res.rows_affected() > 0)
+}
+
+/// Limits the user to these branches, the first being where they start. Without
+/// any, they work in all of them.
+pub async fn set_branches(
+    conn: &mut PgConnection,
+    id: i64,
+    branch_ids: &[i64],
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE users SET all_branches = $1 WHERE id = $2",
+        branch_ids.is_empty(),
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!("DELETE FROM user_branches WHERE user_id = $1", id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!(
+        "INSERT INTO user_branches (user_id, branch_id, is_default) \
+         SELECT $1, b.id, b.position = 1 FROM UNNEST($2::bigint[]) WITH ORDINALITY AS b(id, position)",
+        id,
+        branch_ids
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }

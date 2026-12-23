@@ -285,6 +285,9 @@ pub struct AuthContext {
     pub company_id: CompanyId,
     /// The session's branch, or the company's first for a user without one.
     pub branch_id: Option<i64>,
+    /// The only branches the user may work in, their default first; `None` for all.
+    /// Who manages branches works in all of them.
+    pub limited_to: Option<Vec<i64>>,
     pub access_token_expires_at: DateTime<Utc>,
     pub company_active: bool,
     pub impersonated_by: Option<i64>,
@@ -299,10 +302,20 @@ pub async fn auth_context(
         "SELECT s.id, s.user_id, s.company_id AS \"company_id: CompanyId\", \
              COALESCE(s.branch_id, (SELECT MIN(b.id) FROM branches b WHERE b.company_id = s.company_id AND b.is_active)) \
                  AS \"branch_id?\", \
+             CASE WHEN u.all_branches OR EXISTS ( \
+                     SELECT 1 FROM roles r WHERE r.id = u.role_id AND r.is_active \
+                       AND (r.company_id IS NULL OR r.company_id = u.company_id) \
+                       AND ((r.code = 'owner' AND r.company_id IS NULL) OR EXISTS ( \
+                         SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id \
+                         WHERE rp.role_id = r.id AND p.code = 'branches.manage'))) THEN NULL \
+                 ELSE ARRAY(SELECT ub.branch_id FROM user_branches ub JOIN branches b ON b.id = ub.branch_id \
+                            WHERE ub.user_id = u.id AND b.company_id = u.company_id AND b.is_active \
+                            ORDER BY ub.is_default DESC, ub.branch_id) END AS \"limited_to?\", \
              s.access_token_expires_at, \
              c.is_active AS company_active, pi.platform_user_id AS \"impersonated_by?\" \
          FROM user_sessions s \
          JOIN companies c ON c.id = s.company_id \
+         JOIN users u ON u.id = s.user_id \
          LEFT JOIN platform_impersonations pi ON pi.session_id = s.id \
          WHERE s.access_token_hash = $1 AND NOT s.is_revoked",
         access_hash

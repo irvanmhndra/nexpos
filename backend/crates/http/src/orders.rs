@@ -16,27 +16,27 @@ use axum::{
     routing::{get, post},
 };
 use nexpos_app::orders::{self, NewOrder, OrderChanges, Refund};
-use nexpos_db::{
-    CompanyId,
-    orders::{self as db, ListFilter},
-};
+use nexpos_db::orders::{self as db, ListFilter};
 use nexpos_domain::status::FulfillmentType;
-use sqlx::PgPool;
+use rust_decimal::Decimal;
 
 use self::{
     receipt::{receipt, save_receipt},
     request::{
-        AddPaymentRequest, CompleteRequest, CreateRequest, FULFILLMENT_TYPES, PreviewRequest,
-        ReasonRequest, RefundRequest, UpdateRequest, check_items, check_payments, check_reason,
-        items, payments,
+        AddPaymentRequest, CompleteRequest, CreateRequest, FULFILLMENT_TYPES, ItemInput,
+        PreviewRequest, ReasonRequest, RefundRequest, UpdateRequest, check_items, check_payments,
+        check_reason, items, payments,
     },
     response::{OrderResponse, PreviewResponse, responses},
 };
 use crate::{
     AppError, AppResult, AppState,
-    access::{Can, OrdersCreate, OrdersRefund, OrdersView, OrdersVoid},
+    access::{
+        Can, OrdersCreate, OrdersDiscount, OrdersRefund, OrdersView, OrdersVoid, require,
+        sees_costs,
+    },
     envelope::{Pagination, Reply, success, success_with_pagination},
-    extract::{JsonBody, Rule, Validator},
+    extract::{AuthUser, JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
 };
 
@@ -85,14 +85,35 @@ impl From<orders::Error> for AppError {
     }
 }
 
-async fn load(db: &PgPool, company_id: CompanyId, id: i64) -> AppResult<OrderResponse> {
-    let order = db::get(db, company_id, id)
+async fn load(state: &AppState, user: &AuthUser, id: i64) -> AppResult<OrderResponse> {
+    let order = db::get(&state.db, user.company_id, id)
         .await?
         .ok_or(orders::Error::NotFound)?;
-    responses(db, company_id, vec![order])
+    let costs = sees_costs(state, user).await?;
+    responses(&state.db, user.company_id, vec![order], costs)
         .await?
         .pop()
         .ok_or_else(|| orders::Error::NotFound.into())
+}
+
+/// The order's id, if it was made at a branch the user works in.
+async fn find(state: &AppState, user: &AuthUser, id: &str) -> AppResult<i64> {
+    let id = parse_id(id, "order")?;
+    if user.limited_to.is_some() {
+        db::branch_of(&state.db, user.company_id, id)
+            .await?
+            .filter(|branch| user.works_in(*branch))
+            .ok_or(orders::Error::NotFound)?;
+    }
+    Ok(id)
+}
+
+/// Taking an amount off a line needs a permission of its own.
+async fn check_discounts(state: &AppState, user: &AuthUser, items: &[ItemInput]) -> AppResult<()> {
+    if items.iter().any(|i| i.discount_amount > Decimal::ZERO) {
+        require::<OrdersDiscount>(state, user).await?;
+    }
+    Ok(())
 }
 
 /// A fulfillment type that passed validation.
@@ -125,11 +146,13 @@ async fn list(
         customer_id,
         date_from: query.opt("date_from"),
         date_to: query.opt("date_to"),
+        branches: user.limited_to.as_deref(),
         limit: per_page,
         offset: (page - 1) * per_page,
     };
     let (rows, total) = db::list(&state.db, user.company_id, &filter).await?;
-    let data = responses(&state.db, user.company_id, rows).await?;
+    let costs = sees_costs(&state, &user).await?;
+    let data = responses(&state.db, user.company_id, rows, costs).await?;
     let pagination = Pagination::new(total, page, per_page, data.len() as i64);
     Ok(success_with_pagination(
         StatusCode::OK,
@@ -145,8 +168,8 @@ async fn show(
     Can(user, _): Can<OrdersView>,
     RawId(id): RawId,
 ) -> AppResult<Reply<OrderResponse>> {
-    let id = parse_id(&id, "order")?;
-    let order = load(&state.db, user.company_id, id).await?;
+    let id = find(&state, &user, &id).await?;
+    let order = load(&state, &user, id).await?;
     Ok(success(
         StatusCode::OK,
         "Order retrieved successfully",
@@ -167,6 +190,7 @@ async fn preview(
     v.list("items", req.items.as_ref().map(Vec::len));
     check_items(&mut v, req.items.as_deref().unwrap_or_default());
     v.finish()?;
+    check_discounts(&state, &user, req.items.as_deref().unwrap_or_default()).await?;
 
     let items = items(req.items.as_deref().unwrap_or_default())?;
     let priced = orders::preview(
@@ -194,6 +218,7 @@ async fn create(
         .list("items", req.items.as_ref().map(Vec::len));
     check_items(&mut v, req.items.as_deref().unwrap_or_default());
     v.finish()?;
+    check_discounts(&state, &user, req.items.as_deref().unwrap_or_default()).await?;
 
     let order = NewOrder {
         customer_id: req.customer_id,
@@ -209,7 +234,7 @@ async fn create(
     Ok(success(
         StatusCode::CREATED,
         "Order created successfully",
-        load(&state.db, user.company_id, id).await?,
+        load(&state, &user, id).await?,
     ))
 }
 
@@ -219,7 +244,7 @@ async fn update(
     RawId(id): RawId,
     JsonBody(req): JsonBody<UpdateRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
-    let id = parse_id(&id, "order")?;
+    let id = find(&state, &user, &id).await?;
     let kind = req.fulfillment_type.as_deref();
     let mut v = Validator::new();
     v.optional("fulfillment_type", kind, &[Rule::OneOf(FULFILLMENT_TYPES)]);
@@ -228,6 +253,7 @@ async fn update(
         check_items(&mut v, items);
     }
     v.finish()?;
+    check_discounts(&state, &user, req.items.as_deref().unwrap_or_default()).await?;
 
     let changes = OrderChanges {
         customer_id: req.customer_id,
@@ -240,7 +266,7 @@ async fn update(
     Ok(success(
         StatusCode::OK,
         "Order updated successfully",
-        load(&state.db, user.company_id, id).await?,
+        load(&state, &user, id).await?,
     ))
 }
 
@@ -249,12 +275,12 @@ async fn confirm(
     Can(user, _): Can<OrdersCreate>,
     RawId(id): RawId,
 ) -> AppResult<Reply<OrderResponse>> {
-    let id = parse_id(&id, "order")?;
+    let id = find(&state, &user, &id).await?;
     orders::confirm(&state.db, user.company_id, id).await?;
     Ok(success(
         StatusCode::OK,
         "Order confirmed successfully",
-        load(&state.db, user.company_id, id).await?,
+        load(&state, &user, id).await?,
     ))
 }
 
@@ -264,7 +290,7 @@ async fn add_payment(
     RawId(id): RawId,
     JsonBody(req): JsonBody<AddPaymentRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
-    let id = parse_id(&id, "order")?;
+    let id = find(&state, &user, &id).await?;
     let mut v = Validator::new();
     v.list("payments", req.payments.as_ref().map(Vec::len));
     check_payments(&mut v, req.payments.as_deref().unwrap_or_default());
@@ -275,7 +301,7 @@ async fn add_payment(
     Ok(success(
         StatusCode::OK,
         "Payment added successfully",
-        load(&state.db, user.company_id, id).await?,
+        load(&state, &user, id).await?,
     ))
 }
 
@@ -285,10 +311,10 @@ async fn complete(
     RawId(id): RawId,
     JsonBody(req): JsonBody<CompleteRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
-    let id = parse_id(&id, "order")?;
+    let id = find(&state, &user, &id).await?;
     orders::complete(&state.db, user.company_id, id, req.fulfillment_status()?).await?;
 
-    let order = load(&state.db, user.company_id, id).await?;
+    let order = load(&state, &user, id).await?;
     // Best-effort, like Go: the sale stands even if the snapshot fails.
     if let Err(err) = save_receipt(&state.db, user.company_id, &order).await {
         tracing::error!(order_id = id, error = ?err, "failed to save receipt snapshot");
@@ -306,12 +332,12 @@ async fn cancel(
     RawId(id): RawId,
     JsonBody(req): JsonBody<ReasonRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
-    let id = parse_id(&id, "order")?;
+    let id = find(&state, &user, &id).await?;
     orders::cancel(&state.db, user.company_id, id, check_reason(&req)?).await?;
     Ok(success(
         StatusCode::OK,
         "Order cancelled successfully",
-        load(&state.db, user.company_id, id).await?,
+        load(&state, &user, id).await?,
     ))
 }
 
@@ -326,7 +352,7 @@ async fn void(
     Ok(success(
         StatusCode::OK,
         "Order voided successfully",
-        load(&state.db, user.company_id, id).await?,
+        load(&state, &user, id).await?,
     ))
 }
 
@@ -336,7 +362,7 @@ async fn refund(
     RawId(id): RawId,
     JsonBody(req): JsonBody<RefundRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
-    let id = parse_id(&id, "order")?;
+    let id = find(&state, &user, &id).await?;
     let refund = Refund {
         payment_id: req.payment_id.unwrap_or(0),
         amount: req.amount,
@@ -352,6 +378,6 @@ async fn refund(
     Ok(success(
         StatusCode::OK,
         "Payment refunded successfully",
-        load(&state.db, user.company_id, id).await?,
+        load(&state, &user, id).await?,
     ))
 }

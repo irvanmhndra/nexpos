@@ -4,7 +4,6 @@
 //! company always keeps at least one active owner.
 
 use nexpos_db::{
-    CompanyId,
     access::{self, Role},
     auth, is_still_referenced,
     users::{self as db, UserRow},
@@ -33,6 +32,8 @@ pub enum Error {
     #[error("email already exists")]
     EmailTaken,
     #[error(transparent)]
+    Branch(#[from] branches::Error),
+    #[error(transparent)]
     Database(sqlx::Error),
 }
 
@@ -51,6 +52,8 @@ pub struct NewUser<'a> {
     pub email: &'a str,
     pub password_hash: &'a str,
     pub name: &'a str,
+    /// Where they work, the first being where they start; empty for everywhere.
+    pub branch_ids: &'a [i64],
 }
 
 /// What to change; `None` leaves it as it is.
@@ -59,6 +62,7 @@ pub struct UserChanges<'a> {
     pub role_id: Option<i64>,
     pub email: Option<&'a str>,
     pub name: Option<&'a str>,
+    pub branch_ids: Option<&'a [i64]>,
 }
 
 /// The roles of the company, and which of them the caller has.
@@ -124,6 +128,26 @@ async fn find(tx: &mut PgConnection, caller: Caller, id: i64) -> Result<UserRow,
         .ok_or(Error::NotFound)
 }
 
+async fn set_branches(
+    tx: &mut PgConnection,
+    caller: Caller,
+    user: &mut UserRow,
+    branch_ids: &[i64],
+) -> Result<(), Error> {
+    // A branch named twice is one branch.
+    let mut wanted: Vec<i64> = Vec::with_capacity(branch_ids.len());
+    for &id in branch_ids {
+        if !wanted.contains(&id) {
+            branches::check_owned(&mut *tx, caller.company_id, id).await?;
+            wanted.push(id);
+        }
+    }
+    db::set_branches(tx, user.id, &wanted).await?;
+    user.all_branches = wanted.is_empty();
+    user.branch_ids = wanted;
+    Ok(())
+}
+
 pub async fn create(db: &PgPool, caller: Caller, new: &NewUser<'_>) -> Result<UserRow, Error> {
     let mut tx = db.begin().await?;
     let roles = Roles::load(&mut tx, caller).await?;
@@ -143,6 +167,9 @@ pub async fn create(db: &PgPool, caller: Caller, new: &NewUser<'_>) -> Result<Us
         new.name,
     )
     .await?;
+    if !new.branch_ids.is_empty() {
+        set_branches(&mut tx, caller, &mut user, new.branch_ids).await?;
+    }
     tx.commit().await?;
     Ok(user)
 }
@@ -187,6 +214,9 @@ pub async fn update(
         &user.name,
     )
     .await?;
+    if let Some(branch_ids) = changes.branch_ids {
+        set_branches(&mut tx, caller, &mut user, branch_ids).await?;
+    }
     tx.commit().await?;
     Ok(user)
 }

@@ -107,6 +107,7 @@ async fn list(
     let filter = ListFilter {
         search: query.get("search"),
         is_active: query.bool("is_active"),
+        only: user.limited_to.as_deref(),
         limit: per_page,
         offset: (page - 1) * per_page,
     };
@@ -148,6 +149,7 @@ async fn show(
     let id = parse_id(&id, "branch")?;
     let branch = db::get(&state.db, user.company_id, id)
         .await?
+        .filter(|b| user.works_in(b.id))
         .ok_or_else(not_found)?;
     Ok(success(
         StatusCode::OK,

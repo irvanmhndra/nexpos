@@ -115,7 +115,7 @@ func TestSupplier_ListAndErrors(t *testing.T) {
 
 // ============== Users ==============
 
-var userKeys = []string{"id", "company_id", "role_id", "email", "name", "status", "created_at", "updated_at"}
+var userKeys = []string{"id", "company_id", "role_id", "email", "name", "status", "all_branches", "branch_ids", "created_at", "updated_at"}
 
 func TestUser_CRUD(t *testing.T) {
 	cleanupDatabase(t)

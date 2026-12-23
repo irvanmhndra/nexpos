@@ -16,9 +16,9 @@ use serde_json::{Map, Number, Value};
 
 use crate::{
     AppError, AppResult, AppState,
-    access::{Can, ProductsCreate, ProductsDelete, ProductsUpdate, ProductsView},
+    access::{Can, ProductsCreate, ProductsDelete, ProductsUpdate, ProductsView, sees_costs},
     envelope::{Pagination, Reply, success, success_message, success_with_pagination},
-    extract::{JsonBody, Rule, Validator},
+    extract::{AuthUser, JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
 };
 
@@ -42,10 +42,17 @@ struct VariantResponse {
     attributes: Option<Value>,
     #[serde(serialize_with = "crate::money::serialize")]
     price: Decimal,
-    #[serde(serialize_with = "crate::money::serialize")]
-    standard_cost: Decimal,
-    #[serde(serialize_with = "crate::money::serialize")]
-    last_purchase_cost: Decimal,
+    /// Left out, like the next, for who may not see costs.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::money::serialize_some"
+    )]
+    standard_cost: Option<Decimal>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::money::serialize_some"
+    )]
+    last_purchase_cost: Option<Decimal>,
     is_default: bool,
     is_active: bool,
     #[serde(
@@ -69,8 +76,8 @@ struct VariantResponse {
     updated_at: DateTime<Utc>,
 }
 
-impl From<Variant> for VariantResponse {
-    fn from(v: Variant) -> Self {
+impl VariantResponse {
+    fn new(v: Variant, costs: bool) -> Self {
         Self {
             id: v.id,
             sku: v.sku,
@@ -78,8 +85,8 @@ impl From<Variant> for VariantResponse {
             name: v.name,
             attributes: v.attributes.map(|a| go_numbers(a.0)),
             price: v.price,
-            standard_cost: v.standard_cost,
-            last_purchase_cost: v.last_purchase_cost,
+            standard_cost: costs.then_some(v.standard_cost),
+            last_purchase_cost: costs.then_some(v.last_purchase_cost),
             is_default: v.is_default,
             is_active: v.is_active,
             sale_price: v.sale_price,
@@ -126,7 +133,11 @@ struct ProductResponse {
     updated_at: DateTime<Utc>,
 }
 
-fn to_response(p: Product, variants: &mut HashMap<i64, Vec<Variant>>) -> ProductResponse {
+fn to_response(
+    p: Product,
+    variants: &mut HashMap<i64, Vec<Variant>>,
+    costs: bool,
+) -> ProductResponse {
     let own = variants.remove(&p.id).unwrap_or_default();
     ProductResponse {
         id: p.id,
@@ -137,19 +148,23 @@ fn to_response(p: Product, variants: &mut HashMap<i64, Vec<Variant>>) -> Product
         image_data: p.image_data,
         image_url: p.image_url,
         is_active: p.is_active,
-        variants: own.into_iter().map(VariantResponse::from).collect(),
+        variants: own
+            .into_iter()
+            .map(|v| VariantResponse::new(v, costs))
+            .collect(),
         created_at: p.created_at,
         updated_at: p.updated_at,
     }
 }
 
-async fn load(state: &AppState, company_id: CompanyId, id: i64) -> AppResult<ProductResponse> {
-    let product = db::get(&state.db, company_id, id)
+async fn load(state: &AppState, user: &AuthUser, id: i64) -> AppResult<ProductResponse> {
+    let product = db::get(&state.db, user.company_id, id)
         .await?
         // Go's message is "Product not found not found" (see `branches::not_found`).
         .ok_or_else(|| AppError::not_found("Product not found"))?;
     let mut variants = db::variants_of(&state.db, &[product.id]).await?;
-    Ok(to_response(product, &mut variants))
+    let costs = sees_costs(state, user).await?;
+    Ok(to_response(product, &mut variants, costs))
 }
 
 async fn list(
@@ -170,9 +185,10 @@ async fn list(
     let mut variants = db::variants_of(&state.db, &ids).await?;
     // The Go handler never sets `count`, so it is always 0.
     let pagination = Pagination::new(total, page, per_page, 0);
+    let costs = sees_costs(&state, &user).await?;
     let data = products
         .into_iter()
-        .map(|p| to_response(p, &mut variants))
+        .map(|p| to_response(p, &mut variants, costs))
         .collect();
     Ok(success_with_pagination(
         StatusCode::OK,
@@ -189,7 +205,7 @@ async fn show(
     RawId(id): RawId,
 ) -> AppResult<Reply<ProductResponse>> {
     let id = parse_id(&id, "product")?;
-    let product = load(&state, user.company_id, id).await?;
+    let product = load(&state, &user, id).await?;
     Ok(success(
         StatusCode::OK,
         "Product retrieved successfully",
@@ -221,7 +237,7 @@ async fn lookup(
     let matched = db::find_by_code(&state.db, user.company_id, code)
         .await?
         .ok_or_else(|| AppError::not_found(format!("No product found for code: {code}")))?;
-    let product = load(&state, user.company_id, matched.product_id).await?;
+    let product = load(&state, &user, matched.product_id).await?;
     let matched_by = if matched.barcode.as_deref() == Some(code) {
         "barcode"
     } else {
@@ -452,7 +468,7 @@ async fn create(
     }
     tx.commit().await?;
 
-    let product = load(&state, company_id, id).await?;
+    let product = load(&state, &user, id).await?;
     Ok(success(
         StatusCode::CREATED,
         "Product created successfully",
@@ -528,7 +544,7 @@ async fn update(
         delete_image(&state, old_image).await;
     }
 
-    let product = load(&state, company_id, id).await?;
+    let product = load(&state, &user, id).await?;
     Ok(success(
         StatusCode::OK,
         "Product updated successfully",

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payments SET status = $1, refunded_amount = $2, refunded_at = $3, refund_reason = $4, refund_shift_id = $5 WHERE id = $6",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Numeric",
+        "Timestamptz",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c3c9958b159681b892eda18d6aef7b3acc1d3dd98db29255a1f1bb260949a686"
+}

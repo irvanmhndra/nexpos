@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppError, AppResult, AppState,
-    access::{Can, InventoryAdjust, InventoryView},
+    access::{Can, InventoryAdjust, InventoryView, sees_costs},
     envelope::{Pagination, Reply, success, success_message, success_with_pagination},
     extract::{JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
@@ -55,8 +55,12 @@ struct InventoryItem {
     branch_name: String,
     current_stock: i32,
     min_stock: i32,
-    #[serde(serialize_with = "crate::money::serialize")]
-    stock_value: Decimal,
+    /// Left out for who may not see costs, here and below.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::money::serialize_some"
+    )]
+    stock_value: Option<Decimal>,
     status: &'static str,
     has_variants: bool,
 }
@@ -71,8 +75,8 @@ fn stock_status(current: i32, min: i32) -> &'static str {
     }
 }
 
-impl From<InventoryRow> for InventoryItem {
-    fn from(r: InventoryRow) -> Self {
+impl InventoryItem {
+    fn new(r: InventoryRow, costs: bool) -> Self {
         Self {
             status: stock_status(r.current_stock, r.min_stock),
             product_variant_id: r.product_variant_id,
@@ -86,7 +90,7 @@ impl From<InventoryRow> for InventoryItem {
             branch_name: r.branch_name,
             current_stock: r.current_stock,
             min_stock: r.min_stock,
-            stock_value: r.stock_value,
+            stock_value: costs.then_some(r.stock_value),
             has_variants: r.has_variants,
         }
     }
@@ -99,18 +103,21 @@ async fn list(
 ) -> AppResult<Reply<Vec<InventoryItem>>> {
     let (page, per_page) = query.page();
     let filter = InventoryFilter {
-        branch_id: query.int("branch_id").unwrap_or(0),
+        branch_id: user.branch_filter(query.int("branch_id"))?,
         search: query.get("search"),
         category: query.get("category"),
         status: query.get("status"),
         limit: per_page,
         offset: (page - 1) * per_page,
     };
+    let costs = sees_costs(&state, &user).await?;
     let (rows, total) = db::list_inventory(&state.db, user.company_id, &filter).await?;
     Ok(success_with_pagination(
         StatusCode::OK,
         "Inventory list retrieved",
-        rows.into_iter().map(InventoryItem::from).collect(),
+        rows.into_iter()
+            .map(|r| InventoryItem::new(r, costs))
+            .collect(),
         Pagination::new(total, page, per_page, 0),
         None,
     ))
@@ -121,8 +128,11 @@ struct StatsResponse {
     total_sku: i64,
     low_stock: i64,
     out_of_stock: i64,
-    #[serde(serialize_with = "crate::money::serialize")]
-    total_stock_value: Decimal,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::money::serialize_some"
+    )]
+    total_stock_value: Option<Decimal>,
 }
 
 async fn stats(
@@ -130,7 +140,7 @@ async fn stats(
     Can(user, _): Can<InventoryView>,
     query: QueryParams,
 ) -> AppResult<Reply<StatsResponse>> {
-    let branch_id = query.int("branch_id").unwrap_or(0);
+    let branch_id = user.branch_filter(query.int("branch_id"))?;
     let s = db::inventory_stats(&state.db, user.company_id, branch_id).await?;
     Ok(success(
         StatusCode::OK,
@@ -139,7 +149,9 @@ async fn stats(
             total_sku: s.total_sku,
             low_stock: s.low_stock,
             out_of_stock: s.out_of_stock,
-            total_stock_value: s.total_stock_value,
+            total_stock_value: sees_costs(&state, &user)
+                .await?
+                .then_some(s.total_stock_value),
         },
     ))
 }
@@ -318,7 +330,7 @@ async fn movements(
 ) -> AppResult<Reply<Vec<MovementResponse>>> {
     let (page, per_page) = query.page();
     let filter = MovementFilter {
-        branch_id: query.int("branch_id").unwrap_or(0),
+        branch_id: user.branch_filter(query.int("branch_id"))?,
         kind: query.get("type"),
         search: query.get("search"),
         start_date: query.get("start_date"),
@@ -326,7 +338,12 @@ async fn movements(
         limit: per_page,
         offset: (page - 1) * per_page,
     };
-    let (rows, total) = db::list_movements(&state.db, user.company_id, &filter).await?;
+    let (mut rows, total) = db::list_movements(&state.db, user.company_id, &filter).await?;
+    if !sees_costs(&state, &user).await? {
+        for row in &mut rows {
+            row.unit_cost = None;
+        }
+    }
     Ok(success_with_pagination(
         StatusCode::OK,
         "Stock movements retrieved",
@@ -349,7 +366,7 @@ async fn movement_stats(
     Can(user, _): Can<InventoryView>,
     query: QueryParams,
 ) -> AppResult<Reply<MovementStatsResponse>> {
-    let branch_id = query.int("branch_id").unwrap_or(0);
+    let branch_id = user.branch_filter(query.int("branch_id"))?;
     let now = Local::now();
     let since = Utc
         .with_ymd_and_hms(now.year(), now.month(), 1, 0, 0, 0)

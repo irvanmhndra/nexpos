@@ -186,6 +186,7 @@ func (t *TestDB) TruncateAllTables() error {
 		('settings.update', 'Update Settings', 'settings', 'Can update company settings'),
 		('branches.view', 'View Branches', 'branches', 'Can view branch list'),
 		('branches.manage', 'Manage Branches', 'branches', 'Can create/update/delete branches'),
+		('orders.discount', 'Give Discounts', 'orders', 'Can take an amount off an order line'),
 		('customers.manage', 'Manage Customers', 'customers', 'Can add and update customers'),
 		('customers.delete', 'Delete Customers', 'customers', 'Can delete customers'),
 		('promotions.manage', 'Manage Promotions', 'promotions', 'Can create/update/delete promotions'),

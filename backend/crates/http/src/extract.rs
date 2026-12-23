@@ -316,7 +316,7 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientInfo {
 }
 
 /// The signed-in user, from `Authorization: Bearer <access token>`.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct AuthUser {
     /// The session this request was made with.
     pub session_id: i64,
@@ -325,6 +325,8 @@ pub struct AuthUser {
     /// The branch picked in the web app's header (`X-Branch-Id`), or the user's own.
     /// `None` only when the company has no active branch.
     pub branch_id: Option<i64>,
+    /// The only branches the user may work in; `None` for all of the company's.
+    pub limited_to: Option<Vec<i64>>,
     /// The platform staff member who opened this session, for support sessions.
     pub impersonated_by: Option<i64>,
 }
@@ -339,15 +341,41 @@ impl From<&AuthUser> for Caller {
 }
 
 impl AuthUser {
+    /// Whether the user may work in this branch of their company.
+    pub fn works_in(&self, branch_id: i64) -> bool {
+        self.limited_to
+            .as_ref()
+            .is_none_or(|only| only.contains(&branch_id))
+    }
+
+    /// The branch a read asks about, 0 for none in particular. A user limited to
+    /// some branches gets the one they work in then.
+    pub fn branch_filter(&self, named: Option<i64>) -> AppResult<i64> {
+        match named.filter(|id| *id != 0) {
+            Some(id) if self.works_in(id) => Ok(id),
+            Some(_) => Err(not_your_branch()),
+            None if self.limited_to.is_some() => Ok(self.actor()?.branch_id),
+            None => Ok(0),
+        }
+    }
+
     /// Who does a write, and in which branch.
     pub fn actor(&self) -> AppResult<Actor> {
         Ok(Actor {
             company_id: self.company_id,
             branch_id: self
                 .branch_id
-                .ok_or_else(|| AppError::bad_request("Company has no active branch"))?,
+                .ok_or_else(|| AppError::bad_request("There is no active branch to work in"))?,
             user_id: self.user_id,
         })
+    }
+}
+
+pub fn not_your_branch() -> AppError {
+    AppError::Coded {
+        status: StatusCode::FORBIDDEN,
+        code: "BRANCH_NOT_ALLOWED",
+        message: "You don't work at this branch".into(),
     }
 }
 
@@ -411,13 +439,25 @@ impl FromRequestParts<AppState> for AuthUser {
         // Best-effort, like Go: a failed touch never fails the request.
         let _ = db::touch_session(&state.db, session.id).await;
 
-        Ok(Self {
+        let own = match &session.limited_to {
+            Some(only) => session
+                .branch_id
+                .filter(|id| only.contains(id))
+                .or_else(|| only.first().copied()),
+            None => session.branch_id,
+        };
+        let user = Self {
             session_id: session.id,
             user_id: session.user_id,
             company_id: session.company_id,
-            branch_id: picked.or(session.branch_id),
+            branch_id: picked.or(own),
+            limited_to: session.limited_to,
             impersonated_by: session.impersonated_by,
-        })
+        };
+        if picked.is_some_and(|id| !user.works_in(id)) {
+            return Err(not_your_branch());
+        }
+        Ok(user)
     }
 }
 

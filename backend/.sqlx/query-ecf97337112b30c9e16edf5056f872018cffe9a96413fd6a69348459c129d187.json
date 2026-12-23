@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.user_id, s.company_id AS \"company_id: CompanyId\", COALESCE(s.branch_id, (SELECT MIN(b.id) FROM branches b WHERE b.company_id = s.company_id AND b.is_active)) AS \"branch_id?\", s.access_token_expires_at, c.is_active AS company_active, pi.platform_user_id AS \"impersonated_by?\" FROM user_sessions s JOIN companies c ON c.id = s.company_id LEFT JOIN platform_impersonations pi ON pi.session_id = s.id WHERE s.access_token_hash = $1 AND NOT s.is_revoked",
+  "query": "SELECT s.id, s.user_id, s.company_id AS \"company_id: CompanyId\", COALESCE(s.branch_id, (SELECT MIN(b.id) FROM branches b WHERE b.company_id = s.company_id AND b.is_active)) AS \"branch_id?\", CASE WHEN u.all_branches OR EXISTS ( SELECT 1 FROM roles r WHERE r.id = u.role_id AND r.is_active AND (r.company_id IS NULL OR r.company_id = u.company_id) AND ((r.code = 'owner' AND r.company_id IS NULL) OR EXISTS ( SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = r.id AND p.code = 'branches.manage'))) THEN NULL ELSE ARRAY(SELECT ub.branch_id FROM user_branches ub JOIN branches b ON b.id = ub.branch_id WHERE ub.user_id = u.id AND b.company_id = u.company_id AND b.is_active ORDER BY ub.is_default DESC, ub.branch_id) END AS \"limited_to?\", s.access_token_expires_at, c.is_active AS company_active, pi.platform_user_id AS \"impersonated_by?\" FROM user_sessions s JOIN companies c ON c.id = s.company_id JOIN users u ON u.id = s.user_id LEFT JOIN platform_impersonations pi ON pi.session_id = s.id WHERE s.access_token_hash = $1 AND NOT s.is_revoked",
   "describe": {
     "columns": [
       {
@@ -44,6 +44,12 @@
       },
       {
         "ordinal": 4,
+        "name": "limited_to?",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
         "name": "access_token_expires_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -54,7 +60,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "company_active",
         "type_info": "Bool",
         "origin": {
@@ -65,7 +71,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "impersonated_by?",
         "type_info": "Int8",
         "origin": {
@@ -86,10 +92,11 @@
       false,
       false,
       null,
+      null,
       false,
       false,
       true
     ]
   },
-  "hash": "256879d66c7035673884aef3d307c97849e7592ac25072547f673ab1d7ee6f84"
+  "hash": "ecf97337112b30c9e16edf5056f872018cffe9a96413fd6a69348459c129d187"
 }

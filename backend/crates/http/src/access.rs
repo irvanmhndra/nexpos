@@ -34,6 +34,7 @@ permissions! {
     InventoryAdjust = "inventory.adjust",
     OrdersView = "orders.view",
     OrdersCreate = "orders.create",
+    OrdersDiscount = "orders.discount",
     OrdersVoid = "orders.void",
     OrdersRefund = "orders.refund",
     ProductsView = "products.view",
@@ -68,6 +69,11 @@ impl<P: Permission> FromRequestParts<AppState> for Can<P> {
 /// For a rule that depends on more than the route.
 pub async fn allows<P: Permission>(state: &AppState, user: &AuthUser) -> AppResult<bool> {
     Ok(db::user_can(&state.db, user.company_id, user.user_id, P::CODE).await?)
+}
+
+/// What things cost is for who sets their prices.
+pub async fn sees_costs(state: &AppState, user: &AuthUser) -> AppResult<bool> {
+    allows::<ProductsUpdate>(state, user).await
 }
 
 pub async fn require<P: Permission>(state: &AppState, user: &AuthUser) -> AppResult<()> {
