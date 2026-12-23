@@ -339,6 +339,39 @@ async fn accounts(db: PgPool) {
     assert_eq!(orders, StatusCode::UNAUTHORIZED);
 }
 
+async fn users_can_be_found(db: PgPool) {
+    let (app, owner) = new_shop(db, "toko").await;
+    let kasir = hire(&app, &owner, "kasir@toko.test", "staff").await;
+    let off = json!({"status": "inactive"});
+    let path = format!("/api/v1/users/{kasir}/status");
+    call(&app, Method::PATCH, &path, &owner, off).await;
+    for (query, found) in [
+        ("", 2),
+        ("?search=KASIR", 1),
+        ("?search=owner", 1),
+        ("?search=nobody", 0),
+        ("?status=inactive", 1),
+        ("?status=active&search=kasir", 0),
+    ] {
+        let path = format!("/api/v1/users{query}");
+        let (_, body) = call(&app, Method::GET, &path, &owner, Value::Null).await;
+        assert_eq!(
+            body["data"].as_array().unwrap().len(),
+            found,
+            "{query}: {body}"
+        );
+        assert_eq!(
+            body["meta"]["pagination"]["total_records"], found,
+            "{query}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn users_are_searched_and_filtered() {
+    common::with_database("nexpos_user_list_it", users_can_be_found).await;
+}
+
 #[tokio::test]
 async fn each_role_does_only_what_it_may() {
     common::with_database("nexpos_roles_it", roles_are_enforced).await;

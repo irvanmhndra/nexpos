@@ -12,7 +12,7 @@ use chrono::{DateTime, Utc};
 use nexpos_app::users::{self as app, Caller, NewUser, UserChanges};
 use nexpos_db::{
     CompanyId, access,
-    users::{self as db, UserRow},
+    users::{self as db, ListFilter, UserRow},
 };
 use serde::{Deserialize, Serialize};
 
@@ -155,7 +155,13 @@ async fn list(
         .filter(|l| (1..=MAX_LIMIT).contains(l))
         .unwrap_or(DEFAULT_LIMIT);
 
-    let (rows, total) = db::list(&state.db, user.company_id, limit, (page - 1) * limit).await?;
+    let filter = ListFilter {
+        search: query.get("search"),
+        status: query.get("status"),
+        limit,
+        offset: (page - 1) * limit,
+    };
+    let (rows, total) = db::list(&state.db, user.company_id, &filter).await?;
     let pagination = Pagination::new(total, page, limit, rows.len() as i64);
     let data = rows.into_iter().map(UserResponse::from).collect();
     Ok(success_with_pagination(

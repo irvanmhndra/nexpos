@@ -1,7 +1,7 @@
 //! Managing `users` within a company, like the Go `userRepository`.
 
 use chrono::{DateTime, Utc};
-use sqlx::{PgExecutor, PgPool};
+use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
 use crate::CompanyId;
 
@@ -33,27 +33,44 @@ pub async fn get(
     .await
 }
 
+pub struct ListFilter<'a> {
+    /// Part of a name or email.
+    pub search: &'a str,
+    pub status: &'a str,
+    pub limit: i64,
+    pub offset: i64,
+}
+
 pub async fn list(
     db: &PgPool,
     company_id: CompanyId,
-    limit: i64,
-    offset: i64,
+    f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<UserRow>, i64)> {
-    let total: i64 = sqlx::query_scalar!(
-        "SELECT COUNT(*) AS \"count!\" FROM users WHERE company_id = $1",
-        company_id.0
-    )
-    .fetch_one(db)
-    .await?;
-    let users = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLUMNS} FROM users WHERE company_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3"
-    )))
-    .bind(company_id)
-    .bind(limit)
-    .bind(offset)
-    .fetch_all(db)
-    .await?;
-    Ok((users, total))
+    let filter = |q: &mut QueryBuilder<Postgres>| {
+        q.push(" WHERE company_id = ").push_bind(company_id);
+        if !f.search.is_empty() {
+            let pattern = format!("%{}%", f.search);
+            q.push(" AND (name ILIKE ")
+                .push_bind(pattern.clone())
+                .push(" OR email ILIKE ")
+                .push_bind(pattern)
+                .push(")");
+        }
+        if !f.status.is_empty() {
+            q.push(" AND status = ").push_bind(f.status.to_owned());
+        }
+    };
+    let mut count = QueryBuilder::new("SELECT COUNT(*) FROM users");
+    filter(&mut count);
+    let total: i64 = count.build_query_scalar().fetch_one(db).await?;
+
+    let mut rows = QueryBuilder::new(format!("SELECT {COLUMNS} FROM users"));
+    filter(&mut rows);
+    rows.push(" ORDER BY created_at DESC LIMIT ")
+        .push_bind(f.limit)
+        .push(" OFFSET ")
+        .push_bind(f.offset);
+    Ok((rows.build_query_as().fetch_all(db).await?, total))
 }
 
 pub async fn email_taken(
