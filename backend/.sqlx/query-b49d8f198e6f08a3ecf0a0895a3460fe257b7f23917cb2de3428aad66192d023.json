@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO payments (order_id, method, amount, change_amount, reference_no, status, paid_at) VALUES ($1, $2, $3, $4, $5, 'completed', $6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Varchar",
+        "Numeric",
+        "Numeric",
+        "Varchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b49d8f198e6f08a3ecf0a0895a3460fe257b7f23917cb2de3428aad66192d023"
+}

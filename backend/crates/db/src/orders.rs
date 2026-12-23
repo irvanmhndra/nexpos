@@ -70,7 +70,9 @@ pub struct Payment {
     pub id: i64,
     pub order_id: i64,
     pub method: String,
+    /// What the shop kept: the cash handed over less `change_amount`.
     pub amount: Decimal,
+    pub change_amount: Decimal,
     pub reference_no: Option<String>,
     #[sqlx(try_from = "String")]
     pub status: PaymentState,
@@ -147,7 +149,7 @@ const COLUMNS: &str = "id, company_id, branch_id, order_no, customer_id, cashier
 const ITEM_COLUMNS: &str = "id, order_id, product_id, product_variant_id, sku, product_name, variant_name, \
      variant_attributes, unit_price, unit_cost, quantity, discount_amount, tax_amount, subtotal, cogs_amount";
 
-const PAYMENT_COLUMNS: &str = "id, order_id, method, amount, reference_no, status, refunded_amount, \
+const PAYMENT_COLUMNS: &str = "id, order_id, method, amount, change_amount, reference_no, status, refunded_amount, \
      refunded_at, refund_reason, paid_at";
 
 pub async fn get(
@@ -435,22 +437,39 @@ pub async fn user_names(
     Ok(rows.into_iter().collect())
 }
 
-pub async fn create_payment(
-    db: impl PgExecutor<'_>,
-    order_id: i64,
-    method: &str,
-    amount: Decimal,
-    reference_no: Option<&str>,
-    paid_at: DateTime<Utc>,
-) -> sqlx::Result<()> {
+pub struct NewPayment<'a> {
+    pub order_id: i64,
+    pub method: &'a str,
+    pub amount: Decimal,
+    pub change_amount: Decimal,
+    pub reference_no: Option<&'a str>,
+    pub paid_at: DateTime<Utc>,
+}
+
+pub async fn create_payment(db: impl PgExecutor<'_>, p: &NewPayment<'_>) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO payments (order_id, method, amount, reference_no, status, paid_at) \
-         VALUES ($1, $2, $3, $4, 'completed', $5)",
+        "INSERT INTO payments (order_id, method, amount, change_amount, reference_no, status, paid_at) \
+         VALUES ($1, $2, $3, $4, $5, 'completed', $6)",
+        p.order_id,
+        p.method,
+        p.amount,
+        p.change_amount,
+        p.reference_no,
+        p.paid_at
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Gives back what is left of every payment of an order.
+pub async fn refund_all(db: impl PgExecutor<'_>, order_id: i64, reason: &str) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE payments SET status = 'refunded', refunded_amount = amount, refunded_at = NOW(), \
+             refund_reason = $2 \
+         WHERE order_id = $1 AND status != 'failed' AND refunded_amount < amount",
         order_id,
-        method,
-        amount,
-        reference_no,
-        paid_at
+        reason
     )
     .execute(db)
     .await?;
@@ -493,7 +512,8 @@ pub async fn total_paid(db: impl PgExecutor<'_>, order_id: i64) -> sqlx::Result<
     .await
 }
 
-/// Cash taken at a branch in `[from, to)`, net of refunds.
+/// Cash taken at a branch in `[from, to)` less the cash given back in that time,
+/// whenever its sale was.
 pub async fn cash_total(
     db: impl PgExecutor<'_>,
     branch_id: i64,
@@ -501,10 +521,11 @@ pub async fn cash_total(
     to: DateTime<Utc>,
 ) -> sqlx::Result<Decimal> {
     sqlx::query_scalar!(
-        "SELECT COALESCE(SUM(p.amount - p.refunded_amount), 0) AS \"total!\" \
+        "SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.paid_at >= $2 AND p.paid_at < $3), 0) \
+              - COALESCE(SUM(p.refunded_amount) FILTER (WHERE p.refunded_at >= $2 AND p.refunded_at < $3), 0) \
+              AS \"total!\" \
          FROM payments p JOIN orders o ON o.id = p.order_id \
-         WHERE o.branch_id = $1 AND p.method = 'cash' AND p.status != 'failed' \
-           AND p.paid_at >= $2 AND p.paid_at < $3",
+         WHERE o.branch_id = $1 AND p.method = 'cash' AND p.status != 'failed'",
         branch_id,
         from,
         to

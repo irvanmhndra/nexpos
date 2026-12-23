@@ -263,7 +263,7 @@ export function OrderDetailModal({ isOpen, onClose, order }: OrderDetailModalPro
           <div className="space-y-4 p-4 bg-orange-50 dark:bg-orange-900/20 rounded-lg">
             <h4 className="font-medium text-orange-700 dark:text-orange-400">Void Pesanan</h4>
             <p className="text-sm text-text-sub dark:text-gray-400">
-              Void akan membatalkan pesanan yang sudah dibayar. Pembayaran perlu direfund secara manual.
+              Pesanan yang sudah dibayar dibatalkan: stoknya kembali, dan uangnya dicatat sudah dikembalikan ke pelanggan.
             </p>
             <div>
               <label className="block text-sm font-medium text-text-sub dark:text-gray-400 mb-1">
@@ -451,6 +451,8 @@ export function OrderDetailModal({ isOpen, onClose, order }: OrderDetailModalPro
                       </p>
                       <p className="text-xs text-text-sub dark:text-gray-400">
                         {formatDate(payment.paid_at)}
+                        {payment.change_amount > 0 &&
+                          ` · Diterima ${formatCurrency(payment.amount + payment.change_amount)}, kembali ${formatCurrency(payment.change_amount)}`}
                       </p>
                     </div>
                   </div>

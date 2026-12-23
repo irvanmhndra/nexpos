@@ -49,6 +49,8 @@ pub enum Error {
     NotDraft(&'static str),
     #[error("Cannot add payment to this order")]
     NotPayable,
+    #[error("Payment is more than the amount due")]
+    Overpaid,
     #[error("Only confirmed orders can be completed")]
     NotConfirmed,
     #[error("Order must be fully paid before completion")]
@@ -372,7 +374,10 @@ async fn move_stock(
     Ok(())
 }
 
-/// Records payments, then completes a fully paid counter order when the company
+/// The only payment that can be given change from.
+const CASH: &str = "cash";
+
+/// Records payments less their change, then completes a fully paid counter order when the company
 /// wants that, deducting its stock in the same transaction.
 async fn take_payments(
     conn: &mut PgConnection,
@@ -381,16 +386,31 @@ async fn take_payments(
     settings: &CompanySettings,
 ) -> Result<()> {
     let now = Utc::now();
+    let due = order.grand_total - db::total_paid(&mut *conn, order.id).await?;
+    let handed_over: Decimal = payments.iter().map(|p| p.amount).sum();
+    let mut change = (handed_over - due).max(Decimal::ZERO);
     for p in payments {
+        let given_back = if p.method == CASH {
+            change.min(p.amount)
+        } else {
+            Decimal::ZERO
+        };
+        change -= given_back;
         db::create_payment(
             &mut *conn,
-            order.id,
-            p.method,
-            p.amount,
-            p.reference_no,
-            now,
+            &db::NewPayment {
+                order_id: order.id,
+                method: p.method,
+                amount: p.amount - given_back,
+                change_amount: given_back,
+                reference_no: p.reference_no,
+                paid_at: now,
+            },
         )
         .await?;
+    }
+    if change > Decimal::ZERO {
+        return Err(Error::Overpaid);
     }
     let total_paid = db::total_paid(&mut *conn, order.id).await?;
     order.payment_status = pricing::payment_status(total_paid, order.grand_total);
@@ -644,6 +664,7 @@ pub async fn void(db: &PgPool, company_id: CompanyId, id: i64, reason: &str) -> 
         order.payment_status = PaymentStatus::Refunded;
     }
     db::update(&mut *tx, &order).await?;
+    db::refund_all(&mut *tx, order.id, reason).await?;
     if was_completed {
         move_stock(&mut tx, &order, StockMove::Returned).await?;
     }

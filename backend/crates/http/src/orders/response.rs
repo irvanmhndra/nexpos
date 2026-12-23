@@ -8,7 +8,7 @@ use nexpos_db::{
     CompanyId,
     orders::{self as db, Order, OrderItem, Payment},
 };
-use nexpos_domain::status::PaymentState;
+use nexpos_domain::status::{OrderStatus, PaymentState};
 use rust_decimal::Decimal;
 use serde::Serialize;
 use serde_json::Value;
@@ -67,6 +67,8 @@ pub(super) struct PaymentResponse {
     pub(super) method: String,
     #[serde(serialize_with = "crate::money::serialize")]
     pub(super) amount: Decimal,
+    #[serde(serialize_with = "crate::money::serialize")]
+    pub(super) change_amount: Decimal,
     pub(super) reference_no: Option<String>,
     pub(super) status: &'static str,
     #[serde(serialize_with = "crate::money::serialize")]
@@ -88,6 +90,7 @@ impl From<Payment> for PaymentResponse {
             id: p.id,
             method: p.method,
             amount: p.amount,
+            change_amount: p.change_amount,
             reference_no: p.reference_no,
             status: p.status.as_str(),
             refunded_amount: p.refunded_amount,
@@ -240,7 +243,10 @@ pub(super) async fn responses(
                 applied_promotion: applied_promotion(o.applied_promotions.as_ref().map(|a| &a.0)),
                 customer_name: o.customer_id.and_then(|id| customers.get(&id).cloned()),
                 cashier_name: cashiers.get(&o.cashier_id).cloned().unwrap_or_default(),
-                balance_due: o.grand_total - paid_amount,
+                balance_due: match o.status {
+                    OrderStatus::Cancelled | OrderStatus::Voided => Decimal::ZERO,
+                    _ => o.grand_total - paid_amount,
+                },
                 paid_amount,
                 refunded_total,
                 items: items

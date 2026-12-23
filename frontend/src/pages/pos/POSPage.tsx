@@ -816,7 +816,13 @@ export function POSPage() {
                 {PAYMENT_METHODS.map(m => (
                   <button
                     key={m.value}
-                    onClick={() => setPaymentMethod(m.value)}
+                    onClick={() => {
+                      setPaymentMethod(m.value);
+                      // Only cash can be given change from.
+                      if (m.value !== 'cash' && paymentAmountNum > grandTotal) {
+                        setPaymentAmount(String(grandTotal));
+                      }
+                    }}
                     className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg border text-xs font-medium transition-all ${
                       paymentMethod === m.value
                         ? 'border-primary bg-primary/10 text-primary dark:bg-primary/20'

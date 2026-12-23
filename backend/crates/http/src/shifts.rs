@@ -1,5 +1,4 @@
-//! `/api/v1/shifts`: same requests, responses, and errors as the Go `ShiftHandler`
-//! and `ShiftService`.
+//! `/api/v1/shifts`: a cashier's time at the drawer, and the cash it should hold.
 
 use axum::{
     Router,
@@ -10,11 +9,12 @@ use axum::{
 use chrono::{DateTime, Utc};
 use nexpos_app::branches;
 use nexpos_db::{
-    orders,
+    CompanyId, orders,
     shifts::{self as db, ListFilter, Shift},
 };
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 
 use crate::{
     AppError, AppResult, AppState,
@@ -52,11 +52,13 @@ struct ShiftResponse {
     id: i64,
     branch_id: i64,
     cashier_id: i64,
+    cashier_name: String,
     status: String,
     #[serde(serialize_with = "crate::money::serialize")]
     opening_float: Decimal,
     #[serde(serialize_with = "crate::money::serialize")]
     closing_float: Decimal,
+    /// What the drawer should hold: counted now while the shift is open.
     #[serde(serialize_with = "crate::money::serialize")]
     expected_cash: Decimal,
     #[serde(serialize_with = "crate::money::serialize_some")]
@@ -74,12 +76,13 @@ struct ShiftResponse {
     updated_at: DateTime<Utc>,
 }
 
-impl From<Shift> for ShiftResponse {
-    fn from(s: Shift) -> Self {
+impl ShiftResponse {
+    fn new(s: Shift, cashier_name: String) -> Self {
         Self {
             id: s.id,
             branch_id: s.branch_id,
             cashier_id: s.cashier_id,
+            cashier_name,
             status: s.status,
             opening_float: s.opening_float,
             closing_float: s.closing_float,
@@ -93,6 +96,37 @@ impl From<Shift> for ShiftResponse {
             updated_at: s.updated_at,
         }
     }
+}
+
+async fn expected_cash(db: &PgPool, shift: &Shift, now: DateTime<Utc>) -> sqlx::Result<Decimal> {
+    let cash = orders::cash_total(db, shift.branch_id, shift.opened_at, now).await?;
+    Ok(shift.opening_float + cash)
+}
+
+/// The shifts with their cashiers' names.
+async fn responses(
+    db: &PgPool,
+    company_id: CompanyId,
+    shifts: Vec<Shift>,
+) -> AppResult<Vec<ShiftResponse>> {
+    let cashiers: Vec<i64> = shifts.iter().map(|s| s.cashier_id).collect();
+    let names = orders::user_names(db, company_id, &cashiers).await?;
+    let mut responses = Vec::with_capacity(shifts.len());
+    for mut shift in shifts {
+        if shift.status == "open" {
+            shift.expected_cash = expected_cash(db, &shift, Utc::now()).await?;
+        }
+        let name = names.get(&shift.cashier_id).cloned().unwrap_or_default();
+        responses.push(ShiftResponse::new(shift, name));
+    }
+    Ok(responses)
+}
+
+async fn response(db: &PgPool, company_id: CompanyId, shift: Shift) -> AppResult<ShiftResponse> {
+    responses(db, company_id, vec![shift])
+        .await?
+        .pop()
+        .ok_or_else(not_found)
 }
 
 /// Go's message is "Shift not found not found" (see `branches::not_found`).
@@ -131,7 +165,7 @@ async fn open(
     Ok(success(
         StatusCode::CREATED,
         "Shift opened successfully",
-        shift.into(),
+        response(&state.db, user.company_id, shift).await?,
     ))
 }
 
@@ -153,8 +187,7 @@ async fn close(
         return Err(AppError::bad_request("Shift is not open"));
     }
     let now = Utc::now();
-    let cash = orders::cash_total(&state.db, shift.branch_id, shift.opened_at, now).await?;
-    let expected = shift.opening_float + cash;
+    let expected = expected_cash(&state.db, &shift, now).await?;
     shift.status = "closed".to_owned();
     shift.closing_float = req.actual_cash;
     shift.expected_cash = expected;
@@ -170,23 +203,30 @@ async fn close(
     Ok(success(
         StatusCode::OK,
         "Shift closed successfully",
-        shift.into(),
+        response(&state.db, user.company_id, shift).await?,
     ))
 }
 
-async fn current(State(state): State<AppState>, user: AuthUser) -> AppResult<Reply<ShiftResponse>> {
+/// The user's open shift at the branch they work in, or null.
+async fn current(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Reply<Option<ShiftResponse>>> {
     let shift = db::open_shift(
         &state.db,
         user.company_id,
         user.actor()?.branch_id,
         user.user_id,
     )
-    .await?
-    .ok_or_else(|| AppError::not_found("No open shift found"))?;
+    .await?;
+    let shift = match shift {
+        Some(shift) => Some(response(&state.db, user.company_id, shift).await?),
+        None => None,
+    };
     Ok(success(
         StatusCode::OK,
         "Current shift retrieved successfully",
-        shift.into(),
+        shift,
     ))
 }
 
@@ -202,7 +242,7 @@ async fn show(
     Ok(success(
         StatusCode::OK,
         "Shift retrieved successfully",
-        shift.into(),
+        response(&state.db, user.company_id, shift).await?,
     ))
 }
 
@@ -225,7 +265,7 @@ async fn list(
     Ok(success_with_pagination(
         StatusCode::OK,
         "Shifts retrieved",
-        rows.into_iter().map(ShiftResponse::from).collect(),
+        responses(&state.db, user.company_id, rows).await?,
         Pagination::new(total, page, per_page, 0),
         None,
     ))

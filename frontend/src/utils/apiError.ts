@@ -36,6 +36,7 @@ const TRANSLATIONS: Record<string, string> = {
   'Cannot edit a finalized settlement': 'Rekap yang sudah difinalisasi tidak bisa diubah.',
   'Customer is required for delivery orders': 'Pesanan antar harus punya pelanggan.',
   'Cannot add payment to this order': 'Pesanan ini tidak bisa menerima pembayaran.',
+  'Payment is more than the amount due': 'Pembayaran melebihi tagihan. Kembalian hanya untuk pembayaran tunai.',
   'Only confirmed orders can be completed': 'Hanya pesanan yang sudah dikonfirmasi yang bisa diselesaikan.',
   'Order must be fully paid before completion': 'Pesanan harus lunas sebelum diselesaikan.',
   'Cannot cancel this order': 'Pesanan ini tidak bisa dibatalkan.',

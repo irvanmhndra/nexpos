@@ -58,13 +58,7 @@ export function ReceiptModal({ isOpen, onClose, order }: ReceiptModalProps) {
     window.print();
   };
 
-  // Determine change amount (only for cash payments)
-  const cashPaid = (order.payments ?? [])
-    .filter(p => p.method === 'cash' && p.status === 'completed')
-    .reduce((sum, p) => sum + p.amount, 0);
-  const change = order.payment_status === 'paid' && cashPaid > order.grand_total
-    ? cashPaid - order.grand_total
-    : 0;
+  const change = (order.payments ?? []).reduce((sum, p) => sum + p.change_amount, 0);
 
   const formatDateTime = (dateStr: string) => {
     const d = new Date(dateStr);
@@ -207,7 +201,7 @@ export function ReceiptModal({ isOpen, onClose, order }: ReceiptModalProps) {
                 <ReceiptRow
                   key={payment.id}
                   label={PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}
-                  value={formatCurrency(payment.amount)}
+                  value={formatCurrency(payment.amount + payment.change_amount)}
                 />
               ))}
             {change > 0 && (

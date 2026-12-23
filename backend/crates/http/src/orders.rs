@@ -70,6 +70,7 @@ impl From<orders::Error> for AppError {
             Error::OutOfStock { .. } => Self::validation(err.to_string(), Vec::new()),
             Error::CustomerRequired
             | Error::NotDraft(_)
+            | Error::Overpaid
             | Error::NotPayable
             | Error::NotConfirmed
             | Error::NotPaid

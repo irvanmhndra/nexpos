@@ -28,7 +28,7 @@ interface GetShiftsParams {
 
 export const shiftService = {
   openShift: async (request: OpenShiftRequest) => {
-    const { data } = await api.post<ApiResponse<Shift>>('/shifts/open', request);
+    const { data } = await api.post<ApiResponse<Shift>>('/shifts', request);
     return data.data;
   },
 

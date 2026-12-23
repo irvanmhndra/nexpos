@@ -32,7 +32,9 @@ export type PaymentStatus = 'pending' | 'completed' | 'refunded' | 'partially_re
 export interface Payment {
   id: number;
   method: PaymentMethod;
+  /** What the shop kept: the cash handed over less `change_amount`. */
   amount: number;
+  change_amount: number;
   reference_no: string | null;
   status: PaymentStatus;
   refunded_amount: number;

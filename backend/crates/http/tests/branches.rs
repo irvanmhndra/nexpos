@@ -42,8 +42,8 @@ async fn work_in_the_picked_branch(db: PgPool) {
     let (status, body) = call(&app, Method::POST, "/api/v1/shifts", &token, shift).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let current = "/api/v1/shifts/current";
-    let (status, _) = call_at(&app, Method::GET, current, &token, at_second, Value::Null).await;
-    assert_eq!(status, StatusCode::OK, "the shift at the picked branch");
+    let (_, body) = call_at(&app, Method::GET, current, &token, at_second, Value::Null).await;
+    assert_eq!(body["data"]["branch_id"], second, "{body}");
 
     let (status, body) = call_at(
         &app,
