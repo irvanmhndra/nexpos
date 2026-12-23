@@ -13,8 +13,8 @@ use sqlx::PgPool;
 use super::response::OrderResponse;
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, OrdersView},
     envelope::{Reply, success},
-    extract::AuthUser,
     params::{RawId, parse_id},
 };
 
@@ -164,7 +164,7 @@ pub(super) async fn save_receipt(
 
 pub(super) async fn receipt(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersView>,
     RawId(id): RawId,
 ) -> AppResult<Reply<ReceiptResponse>> {
     let id = parse_id(&id, "order")?;

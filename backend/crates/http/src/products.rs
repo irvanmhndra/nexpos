@@ -16,8 +16,9 @@ use serde_json::{Map, Number, Value};
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, ProductsCreate, ProductsDelete, ProductsUpdate, ProductsView},
     envelope::{Pagination, Reply, success, success_message, success_with_pagination},
-    extract::{AuthUser, JsonBody, Rule, Validator},
+    extract::{JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
 };
 
@@ -153,7 +154,7 @@ async fn load(state: &AppState, company_id: CompanyId, id: i64) -> AppResult<Pro
 
 async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsView>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<ProductResponse>>> {
     let (page, per_page) = query.page();
@@ -184,7 +185,7 @@ async fn list(
 
 async fn show(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsView>,
     RawId(id): RawId,
 ) -> AppResult<Reply<ProductResponse>> {
     let id = parse_id(&id, "product")?;
@@ -205,7 +206,7 @@ struct LookupResponse {
 
 async fn lookup(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsView>,
     query: QueryParams,
 ) -> AppResult<Reply<LookupResponse>> {
     let code = query.get("code");
@@ -426,7 +427,7 @@ async fn delete_image(state: &AppState, url: &str) {
 
 async fn create(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsCreate>,
     JsonBody(req): JsonBody<ProductRequest>,
 ) -> AppResult<Reply<ProductResponse>> {
     req.validate()?;
@@ -461,7 +462,7 @@ async fn create(
 
 async fn update(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsUpdate>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<ProductRequest>,
 ) -> AppResult<Reply<ProductResponse>> {
@@ -535,13 +536,9 @@ async fn update(
     ))
 }
 
-/// A variant referenced by stock or order history can't be removed. Postgres reports
-/// a foreign key as 23503, or 23001 for a RESTRICT one.
+/// A variant referenced by stock or order history can't be removed.
 fn variant_delete_error(err: sqlx::Error, variant: &Variant) -> AppError {
-    let code = err
-        .as_database_error()
-        .and_then(|e| e.code().map(|c| c.into_owned()));
-    if matches!(code.as_deref(), Some("23503" | "23001")) {
+    if nexpos_db::is_still_referenced(&err) {
         AppError::bad_request(format!(
             "Variant '{}' (SKU: {}) tidak dapat dihapus karena sudah memiliki riwayat transaksi",
             variant.name, variant.sku
@@ -553,7 +550,7 @@ fn variant_delete_error(err: sqlx::Error, variant: &Variant) -> AppError {
 
 async fn destroy(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsDelete>,
     RawId(id): RawId,
 ) -> AppResult<Reply<()>> {
     let id = parse_id(&id, "product")?;

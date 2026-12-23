@@ -12,8 +12,8 @@ use serde::Serialize;
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, ProductsUpdate},
     envelope::{Reply, success},
-    extract::AuthUser,
 };
 
 pub fn router() -> Router<AppState> {
@@ -30,7 +30,7 @@ struct UploadResponse {
 
 async fn upload(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsUpdate>,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> AppResult<Reply<UploadResponse>> {
     let Some(storage) = &state.storage else {

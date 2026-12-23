@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(*) AS \"count!\" FROM users u JOIN roles r ON r.id = u.role_id WHERE u.company_id = $1 AND u.id <> $2 AND u.status = 'active' AND r.code = 'owner' AND r.company_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "37d122b0d4979bd53e0b22103fc1139bafe9ea2e37dd938aa4d62044be1f2fc7"
+}

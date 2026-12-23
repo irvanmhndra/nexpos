@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS ( SELECT 1 FROM users u JOIN roles r ON r.id = u.role_id AND r.is_active AND (r.company_id IS NULL OR r.company_id = u.company_id) WHERE u.id = $1 AND u.company_id = $2 AND ((r.code = 'owner' AND r.company_id IS NULL) OR EXISTS ( SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = r.id AND p.code = $3))) AS \"can!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "can!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9c674bd21c905a2a959e9069e1f7a8e72a7c36e8b3607fce82027b07d8863b2e"
+}

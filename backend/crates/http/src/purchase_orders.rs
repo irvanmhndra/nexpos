@@ -22,8 +22,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, PurchasingManage},
     envelope::{Pagination, Reply, success, success_with_pagination},
-    extract::{AuthUser, JsonBody, Rule, Validator},
+    extract::{JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
 };
 
@@ -197,7 +198,7 @@ impl From<purchase_orders::Error> for AppError {
 
 async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PurchasingManage>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<PurchaseOrderResponse>>> {
     let (page, per_page) = query.page();
@@ -225,7 +226,7 @@ async fn list(
 
 async fn show(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PurchasingManage>,
     RawId(id): RawId,
 ) -> AppResult<Reply<PurchaseOrderResponse>> {
     let id = parse_id(&id, "purchase order")?;
@@ -247,7 +248,7 @@ async fn show(
 
 async fn create(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PurchasingManage>,
     JsonBody(req): JsonBody<CreateRequest>,
 ) -> AppResult<Reply<PurchaseOrderResponse>> {
     let supplier_id = req.supplier_id.unwrap_or(0);
@@ -305,7 +306,7 @@ async fn create(
 
 async fn receive(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PurchasingManage>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<ReceiveRequest>,
 ) -> AppResult<Reply<PurchaseOrderResponse>> {

@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, ProductsCreate, ProductsDelete, ProductsUpdate, ProductsView},
     envelope::{Pagination, Reply, success, success_message, success_with_pagination},
-    extract::{AuthUser, JsonBody, Rule, Validator},
+    extract::{JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
 };
 
@@ -103,7 +104,7 @@ fn not_found() -> AppError {
 
 async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsView>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<CategoryResponse>>> {
     let (page, per_page) = query.page();
@@ -128,7 +129,7 @@ async fn list(
 
 async fn all(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsView>,
 ) -> AppResult<Reply<Vec<CategoryResponse>>> {
     let rows = db::all_active(&state.db, user.company_id).await?;
     let data = rows.into_iter().map(CategoryResponse::from).collect();
@@ -137,7 +138,7 @@ async fn all(
 
 async fn create(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsCreate>,
     JsonBody(req): JsonBody<CategoryRequest>,
 ) -> AppResult<Reply<CategoryResponse>> {
     req.validate()?;
@@ -171,7 +172,7 @@ async fn create(
 
 async fn show(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsView>,
     RawId(id): RawId,
 ) -> AppResult<Reply<CategoryResponse>> {
     let id = parse_id(&id, "category")?;
@@ -187,7 +188,7 @@ async fn show(
 
 async fn update(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsUpdate>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<CategoryRequest>,
 ) -> AppResult<Reply<CategoryResponse>> {
@@ -234,7 +235,7 @@ async fn update(
 
 async fn destroy(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ProductsDelete>,
     RawId(id): RawId,
 ) -> AppResult<Reply<()>> {
     let id = parse_id(&id, "category")?;

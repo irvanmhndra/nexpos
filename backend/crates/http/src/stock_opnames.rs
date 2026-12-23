@@ -20,8 +20,9 @@ use sqlx::PgPool;
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, InventoryAdjust},
     envelope::{Pagination, Reply, success, success_with_pagination},
-    extract::{AuthUser, JsonBody, Rule, Validator},
+    extract::{JsonBody, Rule, Validator},
     params::{QueryParams, RawId, RawItemIds, parse_id},
 };
 
@@ -196,7 +197,7 @@ async fn load(db: &PgPool, company_id: CompanyId, id: i64) -> AppResult<OpnameRe
 
 async fn create(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryAdjust>,
     JsonBody(req): JsonBody<CreateRequest>,
 ) -> AppResult<Reply<OpnameResponse>> {
     let branch_id = req.branch_id.unwrap_or(0);
@@ -224,7 +225,7 @@ async fn create(
 
 async fn show(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryAdjust>,
     RawId(id): RawId,
 ) -> AppResult<Reply<OpnameResponse>> {
     let id = parse_id(&id, "stock opname")?;
@@ -238,7 +239,7 @@ async fn show(
 
 async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryAdjust>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<OpnameResponse>>> {
     let (page, per_page) = query.page();
@@ -271,7 +272,7 @@ async fn list(
 
 async fn update_item(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryAdjust>,
     RawItemIds(id, item_id): RawItemIds,
     JsonBody(req): JsonBody<UpdateItemRequest>,
 ) -> AppResult<Reply<ItemResponse>> {
@@ -302,7 +303,7 @@ async fn update_item(
 
 async fn bulk_update_items(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryAdjust>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<BulkRequest>,
 ) -> AppResult<Reply<OpnameResponse>> {
@@ -340,7 +341,7 @@ async fn bulk_update_items(
 
 async fn complete(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryAdjust>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<CompleteRequest>,
 ) -> AppResult<Reply<OpnameResponse>> {
@@ -357,7 +358,7 @@ async fn complete(
 
 async fn cancel(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryAdjust>,
     RawId(id): RawId,
 ) -> AppResult<Reply<OpnameResponse>> {
     let id = parse_id(&id, "stock opname")?;

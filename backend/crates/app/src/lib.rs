@@ -11,6 +11,7 @@ pub mod branches;
 pub mod orders;
 pub mod purchase_orders;
 pub mod stock_opnames;
+pub mod users;
 
 use nexpos_db::CompanyId;
 

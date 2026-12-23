@@ -1,6 +1,7 @@
 //! SQL for the nexpos Rust API. The schema is owned by the Go API's migrations
 //! (`backend-go/migrations`); these queries read and write it as-is.
 
+pub mod access;
 pub mod auth;
 pub mod branches;
 pub mod categories;
@@ -52,6 +53,14 @@ pub fn connect(options: PgConnectOptions, zone: &str) -> PgPool {
             ("statement_timeout", "15s"),
             ("idle_in_transaction_session_timeout", "25s"),
         ]))
+}
+
+/// Whether a delete failed because other rows still point at this one. Postgres
+/// reports that as 23503, or as 23001 when the reference is `ON DELETE RESTRICT`.
+pub fn is_still_referenced(err: &sqlx::Error) -> bool {
+    err.as_database_error()
+        .and_then(|e| e.code())
+        .is_some_and(|code| matches!(code.as_ref(), "23503" | "23001"))
 }
 
 /// The tenant a request acts for. It only ever comes out of the database, by way

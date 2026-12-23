@@ -6,12 +6,12 @@ use axum::{
     Router,
     extract::State,
     http::{HeaderMap, StatusCode, header},
-    routing::post,
+    routing::{get, post},
 };
 use chrono::Utc;
 use nexpos_db::{
-    CompanyId,
-    auth::{self as db, NewSession, Session},
+    CompanyId, access,
+    auth::{self as db, NewSession, Session, User},
 };
 use nexpos_domain::auth as rules;
 use serde::{Deserialize, Serialize};
@@ -39,6 +39,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/auth/register", post(register))
         .route("/api/v1/auth/refresh", post(refresh))
         .route("/api/v1/auth/logout", post(logout))
+        .route("/api/v1/auth/me", get(me))
         .route("/api/v1/auth/forgot-password", post(forgot_password))
         .route("/api/v1/auth/reset-password", post(reset_password))
         .route("/api/v1/auth/change-password", post(change_password))
@@ -122,6 +123,8 @@ struct AuthUser {
     name: String,
     email: String,
     role: String,
+    /// What the role allows, so the web app shows only that.
+    permissions: Vec<String>,
     company: Info,
     #[serde(skip_serializing_if = "Option::is_none")]
     default_branch: Option<Info>,
@@ -142,7 +145,38 @@ struct RefreshResponse {
     expires_in: u64,
 }
 
+/// The user as the web app needs them after signing in.
+async fn profile(state: &AppState, user: User) -> AppResult<AuthUser> {
+    let role = match user.role_id {
+        Some(id) => db::role_code(&state.db, id).await?,
+        None => None,
+    };
+    let company = db::company(&state.db, user.company_id).await?;
+    let branch = db::default_branch(&state.db, user.id).await?;
+    Ok(AuthUser {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: role.unwrap_or_else(|| "user".into()),
+        permissions: access::permissions(&state.db, user.company_id, user.id).await?,
+        company: company.into(),
+        default_branch: branch.map(Info::from),
+    })
+}
+
 // ============== Handlers ==============
+
+/// The signed-in user as they are now: a role can change during a session.
+async fn me(State(state): State<AppState>, caller: Caller) -> AppResult<Reply<AuthUser>> {
+    let user = db::user_by_id(&state.db, caller.user_id)
+        .await?
+        .ok_or_else(|| AppError::unauthorized("unauthorized"))?;
+    Ok(success(
+        StatusCode::OK,
+        "Profile retrieved",
+        profile(&state, user).await?,
+    ))
+}
 
 async fn login(
     State(state): State<AppState>,
@@ -187,21 +221,7 @@ async fn login(
     )
     .await?;
 
-    let company = db::company(&state.db, user.company_id).await?;
-    let role = match user.role_id {
-        Some(id) => db::role_code(&state.db, id).await.ok().flatten(),
-        None => None,
-    }
-    .unwrap_or_else(|| "user".into());
-
-    let body = tokens.response(AuthUser {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role,
-        company: company.into(),
-        default_branch: branch.map(Info::from),
-    });
+    let body = tokens.response(profile(&state, user).await?);
     Ok(success(StatusCode::OK, "Login successful", body))
 }
 
@@ -226,7 +246,7 @@ async fn register(
     if db::user_by_email(&state.db, &email).await?.is_some() {
         return Err(AppError::email_already_exists());
     }
-    let (role_id, role) = db::system_role(&state.db, "owner")
+    let (role_id, _) = db::system_role(&state.db, "owner")
         .await?
         .ok_or_else(|| AppError::Internal(anyhow::anyhow!("owner role not found")))?;
     let password_hash = hash_password(password).await?;
@@ -257,14 +277,10 @@ async fn register(
         .mail
         .send(mail::welcome(&email, &name, &state.app_url));
 
-    let body = tokens.response(AuthUser {
-        id: user_id,
-        name,
-        email,
-        role,
-        company: company.into(),
-        default_branch: Some(branch.into()),
-    });
+    let user = db::user_by_id(&state.db, user_id)
+        .await?
+        .ok_or_else(|| AppError::Internal(anyhow::anyhow!("new user {user_id} not found")))?;
+    let body = tokens.response(profile(&state, user).await?);
     Ok(success(
         StatusCode::CREATED,
         "Registration successful",

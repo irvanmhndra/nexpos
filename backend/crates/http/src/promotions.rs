@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, PromotionsManage},
     envelope::{Pagination, Reply, success, success_message, success_with_pagination},
     extract::{AuthUser, JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
@@ -258,7 +259,7 @@ async fn list(
 
 async fn create(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PromotionsManage>,
     JsonBody(req): JsonBody<PromotionRequest>,
 ) -> AppResult<Reply<PromotionResponse>> {
     req.validate()?;
@@ -293,7 +294,7 @@ async fn show(
 
 async fn update(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PromotionsManage>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<PromotionRequest>,
 ) -> AppResult<Reply<PromotionResponse>> {
@@ -318,7 +319,7 @@ async fn update(
 
 async fn destroy(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PromotionsManage>,
     RawId(id): RawId,
 ) -> AppResult<Reply<()>> {
     let id = parse_id(&id, "promotion")?;

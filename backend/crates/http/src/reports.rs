@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, ReportsView},
     envelope::{Reply, success},
     extract::AuthUser,
     params::QueryParams,
@@ -70,7 +71,7 @@ struct SummaryResponse {
 
 async fn summary(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ReportsView>,
     query: QueryParams,
 ) -> AppResult<Reply<SummaryResponse>> {
     let r = range(&user, &query)?;
@@ -113,7 +114,7 @@ struct SalesTrendItem {
 
 async fn sales_trend(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ReportsView>,
     query: QueryParams,
 ) -> AppResult<Reply<List<SalesTrendItem>>> {
     let r = range(&user, &query)?;
@@ -145,7 +146,7 @@ struct TopProductItem {
 
 async fn top_products(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ReportsView>,
     query: QueryParams,
 ) -> AppResult<Reply<List<TopProductItem>>> {
     let r = range(&user, &query)?;
@@ -181,7 +182,7 @@ struct CategoryRevenueItem {
 
 async fn category_revenue(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ReportsView>,
     query: QueryParams,
 ) -> AppResult<Reply<List<CategoryRevenueItem>>> {
     let r = range(&user, &query)?;
@@ -212,7 +213,7 @@ struct PaymentMethodItem {
 
 async fn payment_methods(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ReportsView>,
     query: QueryParams,
 ) -> AppResult<Reply<List<PaymentMethodItem>>> {
     let r = range(&user, &query)?;
@@ -242,7 +243,7 @@ struct HourlySalesItem {
 
 async fn hourly_sales(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ReportsView>,
     query: QueryParams,
 ) -> AppResult<Reply<List<HourlySalesItem>>> {
     let r = range(&user, &query)?;

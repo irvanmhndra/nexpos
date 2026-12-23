@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppResult, AppState,
+    access::{Can, SettingsUpdate},
     envelope::{Reply, success},
     extract::{AuthUser, JsonBody, Validator},
 };
@@ -99,7 +100,7 @@ async fn show(State(state): State<AppState>, user: AuthUser) -> AppResult<Reply<
 
 async fn update(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<SettingsUpdate>,
     JsonBody(req): JsonBody<UpdateRequest>,
 ) -> AppResult<Reply<SettingsResponse>> {
     Validator::new()

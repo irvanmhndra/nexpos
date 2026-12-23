@@ -1,6 +1,7 @@
 //! HTTP layer of the nexpos Rust API: routes, the response envelope, errors,
 //! and middleware. Wire-compatible with the Go API in `backend-go/`.
 
+mod access;
 mod auth;
 mod branches;
 mod categories;

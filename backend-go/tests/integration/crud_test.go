@@ -121,10 +121,11 @@ func TestUser_CRUD(t *testing.T) {
 	cleanupDatabase(t)
 	auth := registerTestUser(t)
 
-	// role_id is accepted but not stored.
-	u := created(t, "/api/v1/users", auth.Token, map[string]any{"email": "kasir@x.id", "password": "password123", "name": "Kasir", "role_id": 1})
+	var staff int64
+	require.NoError(t, testEnv.DB.Get(&staff, `SELECT id FROM roles WHERE code = 'staff' AND company_id IS NULL`))
+	u := created(t, "/api/v1/users", auth.Token, map[string]any{"email": "kasir@x.id", "password": "password123", "name": "Kasir", "role_id": staff})
 	assertKeys(t, u, userKeys...)
-	assert.Nil(t, u["role_id"])
+	assert.Equal(t, float64(staff), u["role_id"])
 	assert.Equal(t, "active", u["status"])
 	assert.Equal(t, float64(auth.CompanyID), u["company_id"])
 	path := fmt.Sprintf("/api/v1/users/%d", idOf(u))

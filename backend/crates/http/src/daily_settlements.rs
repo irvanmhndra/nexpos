@@ -26,8 +26,9 @@ use sqlx::PgPool;
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, SettlementsManage},
     envelope::{Pagination, Reply, success, success_with_pagination},
-    extract::{AuthUser, JsonBody, Rule, Validator},
+    extract::{JsonBody, Rule, Validator},
     params::{QueryParams, RawId, RawItemIds, parse_id},
 };
 
@@ -278,7 +279,7 @@ struct ReportResponse {
 
 async fn report(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<SettlementsManage>,
     query: QueryParams,
 ) -> AppResult<Reply<ReportResponse>> {
     let branch_id = query.int("branch_id").unwrap_or(0);
@@ -313,7 +314,7 @@ fn is_iso_date(text: &str) -> bool {
 
 async fn create(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<SettlementsManage>,
     JsonBody(req): JsonBody<CreateRequest>,
 ) -> AppResult<Reply<SettlementResponse>> {
     let branch_id = req.branch_id.unwrap_or(0);
@@ -371,7 +372,7 @@ async fn create(
 
 async fn show(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<SettlementsManage>,
     RawId(id): RawId,
 ) -> AppResult<Reply<SettlementResponse>> {
     let id = parse_id(&id, "settlement")?;
@@ -385,7 +386,7 @@ async fn show(
 
 async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<SettlementsManage>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<SettlementResponse>>> {
     let (page, per_page) = query.page();
@@ -432,7 +433,7 @@ async fn editable(db: &PgPool, company_id: CompanyId, id: i64) -> AppResult<()> 
 
 async fn update_item(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<SettlementsManage>,
     RawItemIds(id, item_id): RawItemIds,
     JsonBody(req): JsonBody<UpdateItemRequest>,
 ) -> AppResult<Reply<ItemResponse>> {
@@ -457,7 +458,7 @@ async fn update_item(
 
 async fn bulk_update_items(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<SettlementsManage>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<BulkRequest>,
 ) -> AppResult<Reply<SettlementResponse>> {
@@ -492,7 +493,7 @@ async fn bulk_update_items(
 
 async fn finalize(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<SettlementsManage>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<FinalizeRequest>,
 ) -> AppResult<Reply<SettlementResponse>> {

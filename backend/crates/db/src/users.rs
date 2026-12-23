@@ -70,19 +70,21 @@ pub async fn email_taken(
     .await
 }
 
-/// A new active user with no role.
+/// A new active user.
 pub async fn create(
     db: impl PgExecutor<'_>,
     company_id: CompanyId,
+    role_id: i64,
     email: &str,
     password_hash: &str,
     name: &str,
 ) -> sqlx::Result<UserRow> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO users (company_id, email, password_hash, name, status, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, 'active', NOW(), NOW()) RETURNING {COLUMNS}"
+        "INSERT INTO users (company_id, role_id, email, password_hash, name, status, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, 'active', NOW(), NOW()) RETURNING {COLUMNS}"
     )))
     .bind(company_id)
+    .bind(role_id)
     .bind(email)
     .bind(password_hash)
     .bind(name)
@@ -95,18 +97,21 @@ pub async fn update(
     db: impl PgExecutor<'_>,
     company_id: CompanyId,
     id: i64,
+    role_id: Option<i64>,
     email: &str,
     name: &str,
 ) -> sqlx::Result<bool> {
     let res = sqlx::query!(
-        "UPDATE users SET email = $1, name = $2, updated_at = NOW() WHERE id = $3 AND company_id = $4",
+        "UPDATE users SET email = $1, name = $2, role_id = $3, updated_at = NOW() \
+         WHERE id = $4 AND company_id = $5",
         email,
         name,
+        role_id,
         id,
         company_id.0
     )
-        .execute(db)
-        .await?;
+    .execute(db)
+    .await?;
     Ok(res.rows_affected() > 0)
 }
 

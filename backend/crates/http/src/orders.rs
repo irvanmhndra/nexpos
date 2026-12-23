@@ -34,8 +34,9 @@ use self::{
 };
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, OrdersCreate, OrdersRefund, OrdersView, OrdersVoid},
     envelope::{Pagination, Reply, success, success_with_pagination},
-    extract::{AuthUser, JsonBody, Rule, Validator},
+    extract::{JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
 };
 
@@ -102,7 +103,7 @@ fn fulfillment_type(text: &str) -> AppResult<FulfillmentType> {
 
 async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersView>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<OrderResponse>>> {
     let invalid = |_| AppError::bad_request("invalid query parameters");
@@ -141,7 +142,7 @@ async fn list(
 
 async fn show(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersView>,
     RawId(id): RawId,
 ) -> AppResult<Reply<OrderResponse>> {
     let id = parse_id(&id, "order")?;
@@ -153,13 +154,13 @@ async fn show(
     ))
 }
 
-async fn preview_as_id(_user: AuthUser) -> AppError {
+async fn preview_as_id(_: Can<OrdersView>) -> AppError {
     AppError::bad_request("invalid order ID")
 }
 
 async fn preview(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersCreate>,
     JsonBody(req): JsonBody<PreviewRequest>,
 ) -> AppResult<Reply<PreviewResponse>> {
     let mut v = Validator::new();
@@ -184,7 +185,7 @@ async fn preview(
 
 async fn create(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersCreate>,
     JsonBody(req): JsonBody<CreateRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
     let kind = req.fulfillment_type.as_deref().filter(|k| !k.is_empty());
@@ -214,7 +215,7 @@ async fn create(
 
 async fn update(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersCreate>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<UpdateRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
@@ -245,7 +246,7 @@ async fn update(
 
 async fn confirm(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersCreate>,
     RawId(id): RawId,
 ) -> AppResult<Reply<OrderResponse>> {
     let id = parse_id(&id, "order")?;
@@ -259,7 +260,7 @@ async fn confirm(
 
 async fn add_payment(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersCreate>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<AddPaymentRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
@@ -280,7 +281,7 @@ async fn add_payment(
 
 async fn complete(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersCreate>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<CompleteRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
@@ -301,7 +302,7 @@ async fn complete(
 
 async fn cancel(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersVoid>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<ReasonRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
@@ -316,7 +317,7 @@ async fn cancel(
 
 async fn void(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersVoid>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<ReasonRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
@@ -331,7 +332,7 @@ async fn void(
 
 async fn refund(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<OrdersRefund>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<RefundRequest>,
 ) -> AppResult<Reply<OrderResponse>> {

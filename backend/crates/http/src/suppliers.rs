@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, PurchasingManage},
     envelope::{Pagination, Reply, success, success_message, success_with_pagination},
-    extract::{AuthUser, JsonBody, Rule, Validator},
+    extract::{JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
 };
 
@@ -118,7 +119,7 @@ fn code_taken() -> AppError {
 
 async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PurchasingManage>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<SupplierResponse>>> {
     let (page, per_page) = query.page();
@@ -143,7 +144,7 @@ async fn list(
 
 async fn create(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PurchasingManage>,
     JsonBody(req): JsonBody<SupplierRequest>,
 ) -> AppResult<Reply<SupplierResponse>> {
     let input = req.validate(true)?;
@@ -160,7 +161,7 @@ async fn create(
 
 async fn show(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PurchasingManage>,
     RawId(id): RawId,
 ) -> AppResult<Reply<SupplierResponse>> {
     let id = parse_id(&id, "supplier")?;
@@ -176,7 +177,7 @@ async fn show(
 
 async fn update(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PurchasingManage>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<SupplierRequest>,
 ) -> AppResult<Reply<SupplierResponse>> {
@@ -200,7 +201,7 @@ async fn update(
 
 async fn destroy(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<PurchasingManage>,
     RawId(id): RawId,
 ) -> AppResult<Reply<()>> {
     let id = parse_id(&id, "supplier")?;

@@ -19,8 +19,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, InventoryAdjust, InventoryView},
     envelope::{Pagination, Reply, success, success_message, success_with_pagination},
-    extract::{AuthUser, JsonBody, Rule, Validator},
+    extract::{JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
 };
 
@@ -93,7 +94,7 @@ impl From<InventoryRow> for InventoryItem {
 
 async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryView>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<InventoryItem>>> {
     let (page, per_page) = query.page();
@@ -126,7 +127,7 @@ struct StatsResponse {
 
 async fn stats(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryView>,
     query: QueryParams,
 ) -> AppResult<Reply<StatsResponse>> {
     let branch_id = query.int("branch_id").unwrap_or(0);
@@ -158,7 +159,7 @@ struct AdjustRequest {
 
 async fn adjust(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryAdjust>,
     JsonBody(req): JsonBody<AdjustRequest>,
 ) -> AppResult<Reply<()>> {
     let variant_id = req.variant_id.unwrap_or(0);
@@ -231,7 +232,7 @@ struct MinStockRequest {
 
 async fn update_min_stock(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryAdjust>,
     RawId(variant): RawId,
     query: QueryParams,
     JsonBody(req): JsonBody<MinStockRequest>,
@@ -312,7 +313,7 @@ impl From<MovementRow> for MovementResponse {
 
 async fn movements(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryView>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<MovementResponse>>> {
     let (page, per_page) = query.page();
@@ -345,7 +346,7 @@ struct MovementStatsResponse {
 
 async fn movement_stats(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<InventoryView>,
     query: QueryParams,
 ) -> AppResult<Reply<MovementStatsResponse>> {
     let branch_id = query.int("branch_id").unwrap_or(0);

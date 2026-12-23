@@ -21,8 +21,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, ExpensesManage},
     envelope::{Pagination, Reply, success, success_message, success_with_pagination},
-    extract::{AuthUser, JsonBody, Rule, Validator},
+    extract::{JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
 };
 
@@ -97,7 +98,7 @@ fn category_not_found() -> AppError {
 
 async fn list_categories(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ExpensesManage>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<CategoryResponse>>> {
     let (page, per_page) = query.page();
@@ -122,7 +123,7 @@ async fn list_categories(
 
 async fn create_category(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ExpensesManage>,
     JsonBody(req): JsonBody<CategoryRequest>,
 ) -> AppResult<Reply<CategoryResponse>> {
     let name = req.validated_name()?;
@@ -141,7 +142,7 @@ fn parse_category_id(raw: &str) -> AppResult<i64> {
 
 async fn update_category(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ExpensesManage>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<CategoryRequest>,
 ) -> AppResult<Reply<CategoryResponse>> {
@@ -165,7 +166,7 @@ async fn update_category(
 
 async fn delete_category(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ExpensesManage>,
     RawId(id): RawId,
 ) -> AppResult<Reply<()>> {
     let id = parse_category_id(&id)?;
@@ -303,7 +304,7 @@ async fn check_references(
 
 async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ExpensesManage>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<ExpenseResponse>>> {
     let (page, per_page) = query.page();
@@ -334,7 +335,7 @@ async fn list(
 
 async fn create(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ExpensesManage>,
     JsonBody(req): JsonBody<ExpenseRequest>,
 ) -> AppResult<Reply<ExpenseResponse>> {
     let input = req.validate()?;
@@ -363,7 +364,7 @@ async fn create(
 
 async fn show(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ExpensesManage>,
     RawId(id): RawId,
 ) -> AppResult<Reply<ExpenseResponse>> {
     let id = parse_id(&id, "expense")?;
@@ -379,7 +380,7 @@ async fn show(
 
 async fn update(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ExpensesManage>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<ExpenseRequest>,
 ) -> AppResult<Reply<ExpenseResponse>> {
@@ -401,7 +402,7 @@ async fn update(
 
 async fn destroy(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ExpensesManage>,
     RawId(id): RawId,
 ) -> AppResult<Reply<()>> {
     let id = parse_id(&id, "expense")?;
@@ -434,7 +435,7 @@ struct SummaryResponse {
 
 async fn summary(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<ExpensesManage>,
     query: QueryParams,
 ) -> AppResult<Reply<SummaryResponse>> {
     let filter = ExpenseFilter {

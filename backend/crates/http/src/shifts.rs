@@ -1,4 +1,5 @@
 //! `/api/v1/shifts`: a cashier's time at the drawer, and the cash it should hold.
+//! Cashiers see and close their own shifts; `shifts.manage` covers everyone's.
 
 use axum::{
     Router,
@@ -18,6 +19,7 @@ use sqlx::PgPool;
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{ShiftsManage, allows},
     envelope::{Pagination, Reply, success, success_with_pagination},
     extract::{AuthUser, JsonBody, Rule, Validator},
     params::{QueryParams, RawId, parse_id},
@@ -134,6 +136,17 @@ fn not_found() -> AppError {
     AppError::not_found("Shift not found")
 }
 
+/// The shift, if it is the user's own or the user manages shifts.
+async fn find(state: &AppState, user: &AuthUser, id: i64) -> AppResult<Shift> {
+    let shift = db::get(&state.db, user.company_id, id)
+        .await?
+        .ok_or_else(not_found)?;
+    if shift.cashier_id != user.user_id && !allows::<ShiftsManage>(state, user).await? {
+        return Err(not_found());
+    }
+    Ok(shift)
+}
+
 async fn open(
     State(state): State<AppState>,
     user: AuthUser,
@@ -180,9 +193,7 @@ async fn close(
         .decimal("actual_cash", req.actual_cash, &[Rule::Min(0)])
         .finish()?;
 
-    let mut shift = db::get(&state.db, user.company_id, id)
-        .await?
-        .ok_or_else(not_found)?;
+    let mut shift = find(&state, &user, id).await?;
     if shift.status != "open" {
         return Err(AppError::bad_request("Shift is not open"));
     }
@@ -236,9 +247,7 @@ async fn show(
     RawId(id): RawId,
 ) -> AppResult<Reply<ShiftResponse>> {
     let id = parse_id(&id, "shift")?;
-    let shift = db::get(&state.db, user.company_id, id)
-        .await?
-        .ok_or_else(not_found)?;
+    let shift = find(&state, &user, id).await?;
     Ok(success(
         StatusCode::OK,
         "Shift retrieved successfully",
@@ -252,9 +261,14 @@ async fn list(
     query: QueryParams,
 ) -> AppResult<Reply<Vec<ShiftResponse>>> {
     let (page, per_page) = query.page();
+    let cashier_id = if allows::<ShiftsManage>(&state, &user).await? {
+        query.int("cashier_id")
+    } else {
+        Some(user.user_id)
+    };
     let filter = ListFilter {
         branch_id: query.int("branch_id"),
-        cashier_id: query.int("cashier_id"),
+        cashier_id,
         status: query.get("status"),
         date_from: query.get("date_from"),
         date_to: query.get("date_to"),

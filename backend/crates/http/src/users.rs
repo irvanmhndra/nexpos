@@ -1,8 +1,6 @@
-//! `/api/v1/users`: same requests, responses, and errors as the Go
-//! `UserHandler`/`UserService`.
+//! `/api/v1/users`: the people who work in the company, and the roles they can have.
 //!
-//! Go quirks kept for the web app: `role_id` is accepted but never stored, and an
-//! update's response shows the `updated_at` from before the update.
+//! An update's response shows the `updated_at` from before the update, as Go's did.
 
 use axum::{
     Router,
@@ -11,14 +9,16 @@ use axum::{
     routing::{get, patch},
 };
 use chrono::{DateTime, Utc};
+use nexpos_app::users::{self as app, Caller, NewUser, UserChanges};
 use nexpos_db::{
-    CompanyId,
+    CompanyId, access,
     users::{self as db, UserRow},
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     AppError, AppResult, AppState,
+    access::{Can, UsersCreate, UsersDelete, UsersUpdate, UsersView, require},
     auth::hash_password,
     envelope::{Pagination, Reply, success, success_message, success_with_pagination},
     extract::{AuthUser, JsonBody, Rule, Validator},
@@ -30,6 +30,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/users", get(list).post(create))
         .route("/api/v1/users/{id}", get(show).put(update).delete(destroy))
         .route("/api/v1/users/{id}/status", patch(update_status))
+        .route("/api/v1/roles", get(roles))
 }
 
 const DEFAULT_LIMIT: i64 = 10;
@@ -41,9 +42,8 @@ struct CreateRequest {
     email: Option<String>,
     password: Option<String>,
     name: Option<String>,
-    /// Type-checked like Go's, but unused.
-    #[serde(rename = "role_id")]
-    _role_id: Option<i64>,
+    /// Staff when left out.
+    role_id: Option<i64>,
 }
 
 #[derive(Default, Deserialize)]
@@ -51,8 +51,7 @@ struct CreateRequest {
 struct UpdateRequest {
     email: Option<String>,
     name: Option<String>,
-    #[serde(rename = "role_id")]
-    _role_id: Option<i64>,
+    role_id: Option<i64>,
 }
 
 #[derive(Default, Deserialize)]
@@ -90,8 +89,47 @@ impl From<UserRow> for UserResponse {
     }
 }
 
-fn not_found() -> AppError {
-    AppError::not_found("user")
+#[derive(Serialize)]
+struct RoleResponse {
+    id: i64,
+    code: String,
+    name: String,
+    is_system: bool,
+}
+
+impl From<access::Role> for RoleResponse {
+    fn from(r: access::Role) -> Self {
+        Self {
+            id: r.id,
+            code: r.code,
+            name: r.name,
+            is_system: r.is_system,
+        }
+    }
+}
+
+impl From<app::Error> for AppError {
+    fn from(err: app::Error) -> Self {
+        use app::Error;
+        match err {
+            Error::NotFound => Self::not_found(err.to_string()),
+            Error::RoleNotFound | Error::LastOwner | Error::HasHistory => {
+                Self::bad_request(err.to_string())
+            }
+            Error::AssignOwner | Error::ChangeOwner => Self::Forbidden(err.to_string()),
+            Error::EmailTaken => Self::email_already_exists(),
+            Error::Database(err) => err.into(),
+        }
+    }
+}
+
+impl From<&AuthUser> for Caller {
+    fn from(user: &AuthUser) -> Self {
+        Self {
+            company_id: user.company_id,
+            user_id: user.user_id,
+        }
+    }
 }
 
 fn parse_user_id(raw: &str) -> AppResult<i64> {
@@ -102,7 +140,7 @@ fn parse_user_id(raw: &str) -> AppResult<i64> {
 
 async fn list(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<UsersView>,
     query: QueryParams,
 ) -> AppResult<Reply<Vec<UserResponse>>> {
     let invalid = |_| AppError::bad_request("invalid query params");
@@ -131,7 +169,7 @@ async fn list(
 
 async fn create(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<UsersCreate>,
     JsonBody(req): JsonBody<CreateRequest>,
 ) -> AppResult<Reply<UserResponse>> {
     let email = req.email.unwrap_or_default();
@@ -147,13 +185,14 @@ async fn create(
         )
         .finish()?;
 
-    if db::email_taken(&state.db, &email, 0).await? {
-        return Err(AppError::email_already_exists());
-    }
     let password_hash = hash_password(password).await?;
-    let row = db::create(&state.db, user.company_id, &email, &password_hash, &name)
-        .await
-        .map_err(email_conflict)?;
+    let new = NewUser {
+        role_id: req.role_id,
+        email: &email,
+        password_hash: &password_hash,
+        name: &name,
+    };
+    let row = app::create(&state.db, (&user).into(), &new).await?;
     Ok(success(
         StatusCode::CREATED,
         "User created successfully",
@@ -163,13 +202,13 @@ async fn create(
 
 async fn show(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<UsersView>,
     RawId(id): RawId,
 ) -> AppResult<Reply<UserResponse>> {
     let id = parse_user_id(&id)?;
     let row = db::get(&state.db, user.company_id, id)
         .await?
-        .ok_or_else(not_found)?;
+        .ok_or(app::Error::NotFound)?;
     Ok(success(
         StatusCode::OK,
         "User retrieved successfully",
@@ -177,47 +216,33 @@ async fn show(
     ))
 }
 
+/// Everyone may change their own name and email; the rest takes `users.update`.
 async fn update(
     State(state): State<AppState>,
     user: AuthUser,
     RawId(id): RawId,
-    JsonBody(req): JsonBody<UpdateRequest>,
+    body: Result<JsonBody<UpdateRequest>, AppError>,
 ) -> AppResult<Reply<UserResponse>> {
+    let own_profile = |role_id: Option<i64>| id.parse() == Ok(user.user_id) && role_id.is_none();
+    if !own_profile(body.as_ref().ok().and_then(|b| b.0.role_id)) {
+        require::<UsersUpdate>(&state, &user).await?;
+    }
     let id = parse_user_id(&id)?;
-    let email = req.email.unwrap_or_default();
-    let name = req.name.unwrap_or_default();
-    // Plain strings with `omitempty`: empty means "leave it".
+    let JsonBody(req) = body?;
+    // Empty means "leave it".
+    let email = req.email.as_deref().filter(|e| !e.is_empty());
+    let name = req.name.as_deref().filter(|n| !n.is_empty());
     Validator::new()
-        .optional(
-            "email",
-            (!email.is_empty()).then_some(email.as_str()),
-            &[Rule::Email],
-        )
-        .optional(
-            "name",
-            (!name.is_empty()).then_some(name.as_str()),
-            &[Rule::Min(2), Rule::Max(100)],
-        )
+        .optional("email", email, &[Rule::Email])
+        .optional("name", name, &[Rule::Min(2), Rule::Max(100)])
         .finish()?;
 
-    let mut row = db::get(&state.db, user.company_id, id)
-        .await?
-        .ok_or_else(not_found)?;
-    if !email.is_empty() && email != row.email {
-        if db::email_taken(&state.db, &email, id).await? {
-            return Err(AppError::email_already_exists());
-        }
-        row.email = email;
-    }
-    if !name.is_empty() {
-        row.name = name;
-    }
-    if !db::update(&state.db, user.company_id, id, &row.email, &row.name)
-        .await
-        .map_err(email_conflict)?
-    {
-        return Err(not_found());
-    }
+    let changes = UserChanges {
+        role_id: req.role_id,
+        email,
+        name,
+    };
+    let row = app::update(&state.db, (&user).into(), id, &changes).await?;
     Ok(success(
         StatusCode::OK,
         "User updated successfully",
@@ -227,7 +252,7 @@ async fn update(
 
 async fn update_status(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<UsersUpdate>,
     RawId(id): RawId,
     JsonBody(req): JsonBody<StatusRequest>,
 ) -> AppResult<Reply<()>> {
@@ -240,9 +265,7 @@ async fn update_status(
             &[Rule::Required, Rule::OneOf("active inactive")],
         )
         .finish()?;
-    if !db::update_status(&state.db, user.company_id, id, &status).await? {
-        return Err(not_found());
-    }
+    app::set_active(&state.db, (&user).into(), id, status == "active").await?;
     Ok(success_message(
         StatusCode::OK,
         "User status updated successfully",
@@ -251,24 +274,20 @@ async fn update_status(
 
 async fn destroy(
     State(state): State<AppState>,
-    user: AuthUser,
+    Can(user, _): Can<UsersDelete>,
     RawId(id): RawId,
 ) -> AppResult<Reply<()>> {
     let id = parse_id(&id, "user").map_err(|_| AppError::bad_request("invalid user id"))?;
-    if !db::delete(&state.db, user.company_id, id).await? {
-        return Err(not_found());
-    }
+    app::delete(&state.db, (&user).into(), id).await?;
     Ok(success_message(StatusCode::OK, "User deleted successfully"))
 }
 
-/// Two requests racing for one email: the unique index decides.
-fn email_conflict(err: sqlx::Error) -> AppError {
-    if err
-        .as_database_error()
-        .is_some_and(|e| e.is_unique_violation())
-    {
-        AppError::email_already_exists()
-    } else {
-        err.into()
-    }
+/// The roles the user form picks from.
+async fn roles(
+    State(state): State<AppState>,
+    Can(user, _): Can<UsersView>,
+) -> AppResult<Reply<Vec<RoleResponse>>> {
+    let roles = access::assignable_roles(&state.db, user.company_id).await?;
+    let data = roles.into_iter().map(RoleResponse::from).collect();
+    Ok(success(StatusCode::OK, "Roles retrieved", data))
 }

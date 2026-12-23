@@ -185,7 +185,14 @@ func (t *TestDB) TruncateAllTables() error {
 		('settings.view', 'View Settings', 'settings', 'Can view company settings'),
 		('settings.update', 'Update Settings', 'settings', 'Can update company settings'),
 		('branches.view', 'View Branches', 'branches', 'Can view branch list'),
-		('branches.manage', 'Manage Branches', 'branches', 'Can create/update/delete branches')
+		('branches.manage', 'Manage Branches', 'branches', 'Can create/update/delete branches'),
+		('customers.manage', 'Manage Customers', 'customers', 'Can add and update customers'),
+		('customers.delete', 'Delete Customers', 'customers', 'Can delete customers'),
+		('promotions.manage', 'Manage Promotions', 'promotions', 'Can create/update/delete promotions'),
+		('purchasing.manage', 'Manage Purchasing', 'purchasing', 'Can view and manage suppliers and purchase orders'),
+		('shifts.manage', 'Manage Shifts', 'shifts', 'Can view and close the shifts of other cashiers'),
+		('settlements.manage', 'Manage Daily Settlements', 'settlements', 'Can view and manage daily settlements'),
+		('expenses.manage', 'Manage Expenses', 'expenses', 'Can view and manage expenses')
 	`)
 	if err != nil {
 		return fmt.Errorf("failed to re-seed permissions: %w", err)
@@ -202,7 +209,7 @@ func (t *TestDB) TruncateAllTables() error {
 
 		INSERT INTO role_permissions (role_id, permission_id)
 		SELECT r.id, p.id FROM roles r, permissions p
-		WHERE r.code = 'staff' AND p.code IN ('products.view', 'inventory.view', 'orders.view', 'orders.create')
+		WHERE r.code = 'staff' AND p.code IN ('products.view', 'inventory.view', 'orders.view', 'orders.create', 'customers.manage')
 	`)
 	if err != nil {
 		return fmt.Errorf("failed to re-seed role_permissions: %w", err)
