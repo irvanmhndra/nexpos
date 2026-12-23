@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Icon } from '@/components/ui';
 import { cn } from '@/utils';
+import { useAuth } from '@/contexts/AuthContext';
 import { useBranch } from '@/contexts/BranchContext';
 import { isWithin, navGroups } from './navigation';
 
@@ -14,6 +15,11 @@ interface SidebarProps {
 export function Sidebar({ mobile = false, onNavigate }: SidebarProps = {}) {
   const location = useLocation();
   const { activeBranch, branches, setActiveBranch } = useBranch();
+
+  const { can } = useAuth();
+  const groups = navGroups
+    .map(group => ({ ...group, items: group.items.filter(item => !item.permission || can(item.permission)) }))
+    .filter(group => group.items.length > 0);
 
   const isActive = (path: string) => isWithin(location.pathname, path);
 
@@ -71,7 +77,7 @@ export function Sidebar({ mobile = false, onNavigate }: SidebarProps = {}) {
 
           {/* Navigation */}
           <nav className="flex flex-col gap-1">
-            {navGroups.map((group, groupIdx) => (
+            {groups.map((group, groupIdx) => (
               <div key={group.title || groupIdx}>
                 {groupIdx > 0 && (
                   <div className="my-2 mx-2 border-t border-border-light dark:border-border-dark" />

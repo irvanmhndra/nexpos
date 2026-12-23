@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Outlet, useNavigation } from 'react-router-dom';
+import { useNavigation } from 'react-router-dom';
+import { AllowedOutlet } from './AllowedOutlet';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { SupportBanner } from './SupportBanner';
@@ -40,7 +41,7 @@ export function MainLayout() {
         {/* Page Content */}
         <div className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 scroll-smooth bg-background-light dark:bg-background-dark">
           <div className="mx-auto max-w-7xl">
-            <Outlet />
+            <AllowedOutlet />
           </div>
         </div>
       </main>

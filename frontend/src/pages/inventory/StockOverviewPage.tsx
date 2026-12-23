@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, Badge, Button, Input, Dropdown, Icon } from '@/components/ui';
 import { useInventory, useInventoryStats, useAdjustStock } from '@/hooks/useInventory';
+import { useAuth } from '@/contexts/AuthContext';
 import { useBranch } from '@/contexts/BranchContext';
 import { formatCurrency } from '@/utils';
 import { INVENTORY_STATUS_LABELS, MOVEMENT_TYPE_LABELS, ROUTES } from '@/utils/constants';
@@ -15,6 +16,7 @@ const STATUS_BADGE_MAP: Record<string, 'success' | 'warning' | 'danger'> = {
 
 export function StockOverviewPage() {
   const navigate = useNavigate();
+  const { can } = useAuth();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
@@ -136,20 +138,24 @@ export function StockOverviewPage() {
           </td>
           <td className="px-4 py-4 text-right">
             <div className="flex items-center justify-end gap-1">
-              <button
-                className="p-1.5 hover:bg-background-light dark:hover:bg-gray-700 rounded-lg transition-colors"
-                onClick={() => navigate(`/products/${first.product_id}/edit`)}
-                title="Edit Produk"
-              >
-                <Icon name="edit" size={18} className="text-text-sub dark:text-gray-400" />
-              </button>
-              <button
-                className="p-1.5 hover:bg-background-light dark:hover:bg-gray-700 rounded-lg transition-colors"
-                onClick={() => openAdjustModal(first)}
-                title="Adjust Stok"
-              >
-                <Icon name="swap_vert" size={18} className="text-text-sub dark:text-gray-400" />
-              </button>
+              {can('products.update') && (
+                <button
+                  className="p-1.5 hover:bg-background-light dark:hover:bg-gray-700 rounded-lg transition-colors"
+                  onClick={() => navigate(`/products/${first.product_id}/edit`)}
+                  title="Edit Produk"
+                >
+                  <Icon name="edit" size={18} className="text-text-sub dark:text-gray-400" />
+                </button>
+              )}
+              {can('inventory.adjust') && (
+                <button
+                  className="p-1.5 hover:bg-background-light dark:hover:bg-gray-700 rounded-lg transition-colors"
+                  onClick={() => openAdjustModal(first)}
+                  title="Adjust Stok"
+                >
+                  <Icon name="swap_vert" size={18} className="text-text-sub dark:text-gray-400" />
+                </button>
+              )}
             </div>
           </td>
         </tr>
@@ -228,13 +234,15 @@ export function StockOverviewPage() {
               </Badge>
             </td>
             <td className="px-4 py-3 text-right">
-              <button
-                className="p-1.5 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                onClick={() => openAdjustModal(variant)}
-                title="Adjust Stok"
-              >
-                <Icon name="swap_vert" size={18} className="text-text-sub dark:text-gray-400" />
-              </button>
+              {can('inventory.adjust') && (
+                <button
+                  className="p-1.5 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                  onClick={() => openAdjustModal(variant)}
+                  title="Adjust Stok"
+                >
+                  <Icon name="swap_vert" size={18} className="text-text-sub dark:text-gray-400" />
+                </button>
+              )}
             </td>
           </tr>
         ))}
@@ -358,7 +366,9 @@ export function StockOverviewPage() {
                 <th className="px-4 py-3 text-left text-xs font-semibold text-text-sub dark:text-gray-400 uppercase tracking-wider">Stok</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-text-sub dark:text-gray-400 uppercase tracking-wider">Min Stok</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-text-sub dark:text-gray-400 uppercase tracking-wider">Status</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-text-sub dark:text-gray-400 uppercase tracking-wider">Aksi</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold text-text-sub dark:text-gray-400 uppercase tracking-wider">
+                  {(can('products.update') || can('inventory.adjust')) && 'Aksi'}
+                </th>
               </tr>
             </thead>
             {isLoading ? (

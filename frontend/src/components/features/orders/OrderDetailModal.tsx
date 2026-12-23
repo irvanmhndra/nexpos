@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Icon, Input } from '@/components/ui';
 import { formatCurrency, formatDate } from '@/utils';
 import type { Order, PaymentMethod } from '@/types/order';
+import { useAuth } from '@/contexts/AuthContext';
 import { ReceiptModal } from './ReceiptModal';
 import {
   useConfirmOrder,
@@ -20,6 +21,7 @@ interface OrderDetailModalProps {
 type ActionMode = 'view' | 'add-payment' | 'cancel' | 'void';
 
 export function OrderDetailModal({ isOpen, onClose, order }: OrderDetailModalProps) {
+  const { can } = useAuth();
   const [actionMode, setActionMode] = useState<ActionMode>('view');
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -169,8 +171,8 @@ export function OrderDetailModal({ isOpen, onClose, order }: OrderDetailModalPro
   const canConfirm = order?.status === 'draft';
   const canAddPayment = (order?.status === 'draft' || order?.status === 'confirmed') && order?.payment_status !== 'paid';
   const canComplete = order?.status === 'confirmed' && order?.payment_status === 'paid';
-  const canCancel = (order?.status === 'draft' || order?.status === 'confirmed') && order?.payment_status !== 'paid';
-  const canVoid = (order?.status === 'confirmed' || order?.status === 'completed') && order?.payment_status === 'paid';
+  const canCancel = can('orders.void') && (order?.status === 'draft' || order?.status === 'confirmed') && order?.payment_status !== 'paid';
+  const canVoid = can('orders.void') && (order?.status === 'confirmed' || order?.status === 'completed') && order?.payment_status === 'paid';
   const canPrintReceipt = order?.payment_status === 'paid';
 
   const renderActionContent = () => {

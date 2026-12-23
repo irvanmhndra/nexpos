@@ -1,14 +1,18 @@
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { workInBranch } from '@/services/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, workInBranch } from '@/services/api';
 import { messageForCode } from '@/utils/apiError';
+import type { ApiResponse } from '@/types/api';
+import type { Permission } from '@/utils/permissions';
 
 interface User {
   id: number;
   name: string;
   email: string;
   role: string;
+  /** Missing in a session stored before roles were enforced, until `/auth/me` answers. */
+  permissions?: string[];
   company: {
     id: number;
     code: string;
@@ -24,6 +28,8 @@ interface User {
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
+  /** Whether the user's role allows it. */
+  can: (permission: Permission) => boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
@@ -49,12 +55,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
     workInBranch(null);
   };
-  const [user, setUser] = useState<User | null>(() => {
+  const [signedIn, setUser] = useState<User | null>(() => {
     const storedUser = localStorage.getItem(STORAGE_KEYS.USER);
     const accessToken = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
     return storedUser && accessToken ? (JSON.parse(storedUser) as User) : null;
   });
-  const isLoading = false;
+
+  // The user as they are now: their role may have changed since they signed in.
+  const me = useQuery({
+    queryKey: ['auth', 'me', signedIn?.id],
+    queryFn: async () => (await api.get<ApiResponse<User>>('/auth/me')).data.data,
+    enabled: !!signedIn,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+  const user = signedIn && (me.data ?? signedIn);
+  const isLoading = !!user && !user.permissions && me.isPending;
+  const can = (permission: Permission) => user?.permissions?.includes(permission) ?? false;
 
   const login = async (email: string, password: string) => {
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
@@ -142,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         isAuthenticated: !!user,
+        can,
         login,
         register,
         logout,

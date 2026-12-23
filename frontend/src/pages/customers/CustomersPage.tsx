@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Card, Badge, Button, Input, Dropdown, Icon, Avatar } from '@/components/ui';
 import { DataTable } from '@/components/common';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCustomers, useCreateCustomer, useUpdateCustomer, useDeleteCustomer } from '@/hooks/useCustomers';
 import { formatDate } from '@/utils';
 import { isValidEmail, isValidPhoneNumber } from '@/utils/validators';
@@ -196,6 +197,7 @@ function CustomerFormModal({
 }
 
 export function CustomersPage() {
+  const { can } = useAuth();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [isMemberFilter, setIsMemberFilter] = useState<string>('');
@@ -289,16 +291,18 @@ export function CustomersPage() {
           >
             <Icon name="edit" size={18} className="text-text-sub dark:text-gray-400" />
           </button>
-          <button
-            className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-            onClick={e => {
-              e.stopPropagation();
-              handleDeleteCustomer(row.id);
-            }}
-            title="Hapus"
-          >
-            <Icon name="delete" size={18} className="text-red-500" />
-          </button>
+          {can('customers.delete') && (
+            <button
+              className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+              onClick={e => {
+                e.stopPropagation();
+                handleDeleteCustomer(row.id);
+              }}
+              title="Hapus"
+            >
+              <Icon name="delete" size={18} className="text-red-500" />
+            </button>
+          )}
         </div>
       ),
       className: 'text-right',

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { AllowedOutlet } from './AllowedOutlet';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { SupportBanner } from './SupportBanner';
@@ -36,7 +36,7 @@ export function POSLayout() {
 
         {/* Page Content — full height, no padding */}
         <div className="flex-1 overflow-hidden bg-background-light dark:bg-background-dark">
-          <Outlet />
+          <AllowedOutlet />
         </div>
       </main>
     </div>

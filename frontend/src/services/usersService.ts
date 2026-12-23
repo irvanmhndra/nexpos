@@ -1,5 +1,6 @@
 import { api } from './api';
 import type {
+  Role,
   User,
   CreateUserRequest,
   UpdateUserRequest,
@@ -19,6 +20,11 @@ export const usersService = {
       per_page: data.meta?.pagination?.per_page || 10,
       totalPages: data.meta?.pagination?.total_pages || 1,
     };
+  },
+
+  getRoles: async () => {
+    const { data } = await api.get<ApiResponse<Role[]>>('/roles');
+    return data.data ?? [];
   },
 
   // Get single user

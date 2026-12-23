@@ -2,6 +2,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Button, Icon, Input } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { roleLabel, type Permission } from '@/utils/permissions';
 import { useUpdateUser } from '@/hooks/useUsers';
 import { UserManagement } from '@/components/features/settings/UserManagement';
 import { NotificationSettings } from '@/components/features/settings/NotificationSettings';
@@ -12,7 +13,7 @@ import { ScannerDevicesSettings } from '@/components/features/settings/ScannerDe
 type SettingsSection = 'user-profile' | 'users' | 'business' | 'devices' | 'notifications' | 'general';
 
 export function SettingsPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const [activeSection, setActiveSection] = useState<SettingsSection>('user-profile');
   const updateUser = useUpdateUser();
 
@@ -22,14 +23,15 @@ export function SettingsPage() {
     email: user?.email || '',
   });
 
-  const settingsSections = [
-    { id: 'user-profile' as const, label: 'Profil Saya', icon: 'person' },
-    { id: 'users' as const, label: 'Pengguna & Tim', icon: 'groups' },
-    { id: 'business' as const, label: 'Pengaturan Bisnis', icon: 'storefront' },
-    { id: 'devices' as const, label: 'Perangkat', icon: 'barcode_scanner' },
-    { id: 'notifications' as const, label: 'Notifikasi', icon: 'notifications' },
-    { id: 'general' as const, label: 'Umum', icon: 'settings' },
+  const allSections: { id: SettingsSection; label: string; icon: string; permission?: Permission }[] = [
+    { id: 'user-profile', label: 'Profil Saya', icon: 'person' },
+    { id: 'users', label: 'Pengguna & Tim', icon: 'groups', permission: 'users.view' },
+    { id: 'business', label: 'Pengaturan Bisnis', icon: 'storefront', permission: 'settings.update' },
+    { id: 'devices', label: 'Perangkat', icon: 'barcode_scanner' },
+    { id: 'notifications', label: 'Notifikasi', icon: 'notifications' },
+    { id: 'general', label: 'Umum', icon: 'settings' },
   ];
+  const settingsSections = allSections.filter(section => !section.permission || can(section.permission));
 
   const handleSaveUserProfile = async () => {
     if (!user) return;
@@ -73,7 +75,7 @@ export function SettingsPage() {
             </p>
             <div className="flex items-center gap-2 mt-1">
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary capitalize">
-                {user?.role || 'User'}
+                {user && roleLabel(user.role)}
               </span>
             </div>
           </div>
@@ -119,14 +121,16 @@ export function SettingsPage() {
                 Kode: {user?.company?.code || '-'}
               </p>
             </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setActiveSection('business')}
-              rightIcon={<Icon name="arrow_forward" size={16} />}
-            >
-              Lihat Detail
-            </Button>
+            {can('settings.update') && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setActiveSection('business')}
+                rightIcon={<Icon name="arrow_forward" size={16} />}
+              >
+                Lihat Detail
+              </Button>
+            )}
           </div>
         </div>
       </div>

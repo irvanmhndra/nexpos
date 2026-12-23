@@ -4,6 +4,7 @@ export interface Role {
   id: number;
   code: string;
   name: string;
+  is_system: boolean;
 }
 
 // ============== User ==============
@@ -17,7 +18,6 @@ export interface User {
   email: string;
   name: string;
   status: UserStatus;
-  role?: Role;
   created_at: string;
   updated_at: string;
 }

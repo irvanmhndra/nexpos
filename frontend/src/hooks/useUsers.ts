@@ -14,6 +14,14 @@ export function useUsers(params: ListUsersParams = {}) {
   });
 }
 
+/** The roles a user can be given. */
+export function useRoles() {
+  return useQuery({
+    queryKey: ['roles'],
+    queryFn: () => usersService.getRoles(),
+  });
+}
+
 export function useUser(id: number) {
   return useQuery({
     queryKey: ['users', id],

@@ -1,21 +1,27 @@
 import { useState } from 'react';
 import { Button, Icon, Input, Badge, Avatar } from '@/components/ui';
 import { DeleteConfirmModal } from '@/components/common/DeleteConfirmModal';
-import { useUsers, useCreateUser, useUpdateUser, useUpdateUserStatus, useDeleteUser } from '@/hooks/useUsers';
-import type { User, UserStatus, CreateUserRequest, UpdateUserRequest } from '@/types/user';
+import { useAuth } from '@/contexts/AuthContext';
+import { useRoles, useUsers, useCreateUser, useUpdateUser, useUpdateUserStatus, useDeleteUser } from '@/hooks/useUsers';
+import { roleDescription, roleLabel } from '@/utils/permissions';
+import type { Role, User, UserStatus, CreateUserRequest, UpdateUserRequest } from '@/types/user';
 
 interface UserFormModalProps {
-  isOpen: boolean;
   onClose: () => void;
-  user?: User | null;
+  user: User | null;
+  /** The roles this person may hand out. */
+  roles: Role[];
 }
 
-function UserFormModal({ isOpen, onClose, user }: UserFormModalProps) {
+/** Mounted for one user at a time, so the form starts with their details. */
+function UserFormModal({ onClose, user, roles }: UserFormModalProps) {
   const [formData, setFormData] = useState({
     name: user?.name || '',
     email: user?.email || '',
     password: '',
     confirmPassword: '',
+    // A new account starts with the least access.
+    roleId: user?.role_id ?? roles.find(role => role.code === 'staff')?.id,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -59,6 +65,8 @@ function UserFormModal({ isOpen, onClose, user }: UserFormModalProps) {
         const updateData: UpdateUserRequest = {
           name: formData.name,
           email: formData.email,
+          // Left out for one's own profile, which takes no permission to edit.
+          role_id: formData.roleId !== user.role_id ? formData.roleId : undefined,
         };
         await updateUser.mutateAsync({ id: user.id, data: updateData });
       } else {
@@ -67,6 +75,7 @@ function UserFormModal({ isOpen, onClose, user }: UserFormModalProps) {
           name: formData.name,
           email: formData.email,
           password: formData.password,
+          role_id: formData.roleId,
         };
         await createUser.mutateAsync(createData);
       }
@@ -76,20 +85,7 @@ function UserFormModal({ isOpen, onClose, user }: UserFormModalProps) {
     }
   };
 
-  // Reset form when modal opens/closes
-  useState(() => {
-    if (isOpen) {
-      setFormData({
-        name: user?.name || '',
-        email: user?.email || '',
-        password: '',
-        confirmPassword: '',
-      });
-      setErrors({});
-    }
-  });
-
-  if (!isOpen) return null;
+  const role = roles.find(r => r.id === formData.roleId);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
@@ -132,6 +128,26 @@ function UserFormModal({ isOpen, onClose, user }: UserFormModalProps) {
               placeholder="email@contoh.com"
               error={errors.email}
             />
+          </div>
+
+          <div>
+            <label htmlFor="user-role" className="block text-sm font-bold text-text-main dark:text-gray-200 mb-2">
+              Peran
+            </label>
+            <select
+              id="user-role"
+              value={formData.roleId ?? ''}
+              onChange={(e) => setFormData({ ...formData, roleId: Number(e.target.value) })}
+              className="w-full h-12 px-4 rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-card-dark text-text-main dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+            >
+              {!role && <option value="">Pilih peran</option>}
+              {roles.map(r => (
+                <option key={r.id} value={r.id}>{roleLabel(r.code, r.name)}</option>
+              ))}
+            </select>
+            {role && roleDescription(role.code) && (
+              <p className="mt-1.5 text-xs text-text-sub dark:text-gray-400">{roleDescription(role.code)}</p>
+            )}
           </div>
 
           {!user && (
@@ -185,6 +201,13 @@ export function UserManagement() {
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
+
+  const { user: me, can } = useAuth();
+  const { data: roles = [] } = useRoles();
+  const isOwner = me?.role === 'owner';
+  const roleOf = (user: User) => roles.find(role => role.id === user.role_id);
+  /** An owner's account is for owners only. */
+  const mayChange = (user: User) => isOwner || roleOf(user)?.code !== 'owner';
 
   const { data, isLoading } = useUsers({
     search: search || undefined,
@@ -241,15 +264,16 @@ export function UserManagement() {
   };
 
   const getRoleBadge = (user: User) => {
-    const roleName = user.role?.name || 'Staff';
-    const isOwner = user.role?.code === 'owner';
+    const role = roleOf(user);
+    if (!role) return null;
+    const isOwner = role.code === 'owner';
     return (
       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
         isOwner
           ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400'
           : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
       }`}>
-        {roleName}
+        {roleLabel(role.code, role.name)}
       </span>
     );
   };
@@ -267,9 +291,11 @@ export function UserManagement() {
               Kelola anggota tim dan akses pengguna
             </p>
           </div>
-          <Button leftIcon={<Icon name="person_add" size={20} />} onClick={handleAddUser}>
-            Tambah Pengguna
-          </Button>
+          {can('users.create') && (
+            <Button leftIcon={<Icon name="person_add" size={20} />} onClick={handleAddUser}>
+              Tambah Pengguna
+            </Button>
+          )}
         </div>
       </div>
 
@@ -313,21 +339,25 @@ export function UserManagement() {
             <div className="p-4 bg-background-light dark:bg-background-dark rounded-full">
               <Icon name="group" size={32} className="text-text-sub" />
             </div>
-            <p className="text-text-main dark:text-white font-medium">Belum ada pengguna</p>
-            <p className="text-sm text-text-sub dark:text-gray-400">
-              Tambah pengguna pertama untuk tim Anda
+            <p className="text-text-main dark:text-white font-medium">
+              {search || statusFilter ? 'Tidak ada pengguna yang cocok' : 'Belum ada pengguna'}
             </p>
+            {!search && !statusFilter && (
+              <p className="text-sm text-text-sub dark:text-gray-400">
+                Tambah pengguna pertama untuk tim Anda
+              </p>
+            )}
           </div>
         ) : (
           <div className="space-y-3">
             {(data?.data ?? []).map((user) => (
               <div
                 key={user.id}
-                className="flex items-center gap-4 p-4 bg-background-light dark:bg-background-dark rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800/50 transition-colors"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 bg-background-light dark:bg-background-dark rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800/50 transition-colors"
               >
                 <Avatar name={user.name} size="md" />
 
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-48">
                   <div className="flex items-center gap-2">
                     <p className="font-medium text-text-main dark:text-white truncate">
                       {user.name}
@@ -339,35 +369,41 @@ export function UserManagement() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="ml-auto flex items-center gap-3">
                   {getStatusBadge(user.status)}
 
                   <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleToggleStatus(user)}
-                      className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                      title={user.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}
-                    >
-                      <Icon
-                        name={user.status === 'active' ? 'toggle_on' : 'toggle_off'}
-                        size={24}
-                        className={user.status === 'active' ? 'text-primary' : 'text-text-sub'}
-                      />
-                    </button>
-                    <button
-                      onClick={() => handleEditUser(user)}
-                      className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                      title="Edit"
-                    >
-                      <Icon name="edit" size={20} className="text-text-sub" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteClick(user)}
-                      className="p-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                      title="Hapus"
-                    >
-                      <Icon name="delete" size={20} className="text-red-600 dark:text-red-400" />
-                    </button>
+                    {can('users.update') && mayChange(user) && user.id !== me?.id && (
+                      <button
+                        onClick={() => handleToggleStatus(user)}
+                        className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                        title={user.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}
+                      >
+                        <Icon
+                          name={user.status === 'active' ? 'toggle_on' : 'toggle_off'}
+                          size={24}
+                          className={user.status === 'active' ? 'text-primary' : 'text-text-sub'}
+                        />
+                      </button>
+                    )}
+                    {can('users.update') && mayChange(user) && (
+                      <button
+                        onClick={() => handleEditUser(user)}
+                        className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                        title="Edit"
+                      >
+                        <Icon name="edit" size={20} className="text-text-sub" />
+                      </button>
+                    )}
+                    {can('users.delete') && mayChange(user) && user.id !== me?.id && (
+                      <button
+                        onClick={() => handleDeleteClick(user)}
+                        className="p-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                        title="Hapus"
+                      >
+                        <Icon name="delete" size={20} className="text-red-600 dark:text-red-400" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -386,14 +422,16 @@ export function UserManagement() {
       </div>
 
       {/* Modals */}
-      <UserFormModal
-        isOpen={isFormModalOpen}
-        onClose={() => {
-          setIsFormModalOpen(false);
-          setSelectedUser(null);
-        }}
-        user={selectedUser}
-      />
+      {isFormModalOpen && (
+        <UserFormModal
+          onClose={() => {
+            setIsFormModalOpen(false);
+            setSelectedUser(null);
+          }}
+          user={selectedUser}
+          roles={roles.filter(role => isOwner || role.code !== 'owner')}
+        />
+      )}
 
       <DeleteConfirmModal
         isOpen={isDeleteModalOpen}
