@@ -1,8 +1,13 @@
-import { Outlet, Navigate } from 'react-router-dom';
+import { Outlet, Navigate, useLocation } from 'react-router-dom';
 import { Icon } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 
+// Open even while signed in: the email may be read on a browser that still has a
+// session, maybe someone else's.
+const RECOVERY_PATHS = ['/forgot-password', '/reset-password'];
+
 export function AuthLayout() {
+  const { pathname } = useLocation();
   const { isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
@@ -16,7 +21,7 @@ export function AuthLayout() {
     );
   }
 
-  if (isAuthenticated) {
+  if (isAuthenticated && !RECOVERY_PATHS.includes(pathname)) {
     return <Navigate to="/" replace />;
   }
 

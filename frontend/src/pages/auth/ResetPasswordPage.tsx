@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Icon, Input } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { authService } from '@/services/authService';
 import { getApiErrorMessage } from '@/utils/apiError';
 
 const MIN_LENGTH = 8;
 
 export function ResetPasswordPage() {
+  const { logout } = useAuth();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') ?? '';
   const [password, setPassword] = useState('');
@@ -28,6 +30,8 @@ export function ResetPasswordPage() {
     try {
       await authService.resetPassword(token, password);
       setDone(true);
+      // The server has ended the user's sessions, probably this browser's too.
+      logout();
     } catch (err) {
       const code = (err as { response?: { data?: { error_code?: string } } }).response?.data?.error_code;
       setLinkInvalid(code === 'INVALID_RESET_TOKEN');
