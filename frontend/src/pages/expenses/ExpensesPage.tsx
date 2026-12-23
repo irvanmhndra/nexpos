@@ -11,7 +11,7 @@ import {
 } from '@/hooks/useExpenses';
 import { useBranch } from '@/contexts/BranchContext';
 import { formatCurrency, formatDate, showApiError, toLocalDateString } from '@/utils';
-import type { Expense, CreateExpenseRequest, UpdateExpenseRequest } from '@/types/expense';
+import type { Expense, CreateExpenseRequest } from '@/types/expense';
 
 interface ExpenseFormData {
   category_id: string;
@@ -266,10 +266,13 @@ export function ExpensesPage() {
     }
   };
 
-  const handleEditExpense = async (formData: UpdateExpenseRequest) => {
+  const handleEditExpense = async (formData: CreateExpenseRequest) => {
     if (!editingExpense) return;
     try {
-      await updateExpense.mutateAsync({ id: editingExpense.id, expense: formData });
+      await updateExpense.mutateAsync({
+        id: editingExpense.id,
+        expense: { ...formData, branch_id: editingExpense.branch_id },
+      });
       toast.success('Pengeluaran berhasil diperbarui');
       setEditingExpense(null);
     } catch (err) {

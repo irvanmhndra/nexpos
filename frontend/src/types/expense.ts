@@ -32,14 +32,9 @@ export interface CreateExpenseRequest {
   notes?: string;
 }
 
-export interface UpdateExpenseRequest {
-  branch_id?: number;
-  category_id?: number;
-  amount?: number;
-  description?: string;
-  reference_no?: string;
-  expense_date?: string;
-  notes?: string;
+/** The whole expense: what is left out is cleared. */
+export interface UpdateExpenseRequest extends Omit<CreateExpenseRequest, 'branch_id'> {
+  branch_id: number | null;
 }
 
 export interface ExpenseSummaryItem {
