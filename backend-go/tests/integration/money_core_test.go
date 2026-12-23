@@ -626,13 +626,18 @@ func TestOrderRules_PricingTaxRoundingAndPromotion(t *testing.T) {
 	assert.Equal(t, 300.0, preview["grand_total"])
 	require.Equal(t, http.StatusOK, doPut(t, "/api/v1/company-settings", map[string]any{"tax_enabled": false, "rounding_enabled": false}, token).StatusCode)
 
-	// The best active promotion applies on its own; a code picks exactly one.
+	// A promotion applies only when its code is given.
 	created(t, "/api/v1/promotions", token, map[string]any{"code": "P10", "name": "Sepuluh", "type": "discount", "discount_type": "percentage", "discount_value": 10, "max_discount": 20, "start_at": "2020-01-01T00:00:00Z", "is_active": true})
 	created(t, "/api/v1/promotions", token, map[string]any{"code": "F5", "name": "Lima", "type": "discount", "discount_type": "fixed", "discount_value": 5, "start_at": "2020-01-01T00:00:00Z", "is_active": true})
 	created(t, "/api/v1/promotions", token, map[string]any{"code": "MIN", "name": "Minimal", "type": "discount", "discount_type": "fixed", "discount_value": 250, "min_purchase": 100000, "start_at": "2020-01-01T00:00:00Z", "is_active": true})
 
 	preview = okData(t, doPost(t, "/api/v1/orders/preview", map[string]any{"items": item}, token))
-	assert.Equal(t, 20.0, preview["promo_discount"], "10%% capped at max_discount beats the fixed 5")
+	assert.Equal(t, 0.0, preview["promo_discount"])
+	assert.NotContains(t, preview, "applied_promotion")
+	preview = okData(t, doPost(t, "/api/v1/orders/preview", map[string]any{"items": item, "promo_code": "MIN"}, token))
+	assert.Equal(t, 0.0, preview["promo_discount"], "below its minimum purchase")
+	preview = okData(t, doPost(t, "/api/v1/orders/preview", map[string]any{"items": item, "promo_code": "P10"}, token))
+	assert.Equal(t, 20.0, preview["promo_discount"], "10%% capped at max_discount")
 	assert.Equal(t, 269.5, preview["grand_total"])
 	applied := preview["applied_promotion"].(map[string]any)
 	assertKeys(t, applied, "id", "code", "name", "discount_amount")

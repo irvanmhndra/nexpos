@@ -209,33 +209,18 @@ pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> 
     Ok(res.rows_affected() > 0)
 }
 
+/// The promotion a customer named, in whatever case they wrote it.
 pub async fn by_code(
     db: impl PgExecutor<'_>,
     company_id: CompanyId,
     code: &str,
 ) -> sqlx::Result<Option<Promotion>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLUMNS} FROM promotions WHERE company_id = $1 AND code = $2"
+        "SELECT {COLUMNS} FROM promotions WHERE company_id = $1 AND LOWER(code) = LOWER($2) \
+         ORDER BY code = $2 DESC, id LIMIT 1"
     )))
     .bind(company_id)
     .bind(code)
     .fetch_optional(db)
-    .await
-}
-
-/// Running now, highest priority first.
-pub async fn active(
-    db: impl PgExecutor<'_>,
-    company_id: CompanyId,
-    now: DateTime<Utc>,
-) -> sqlx::Result<Vec<Promotion>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLUMNS} FROM promotions \
-         WHERE company_id = $1 AND is_active = true AND start_at <= $2 AND (end_at IS NULL OR end_at >= $2) \
-         ORDER BY priority DESC, created_at DESC"
-    )))
-    .bind(company_id)
-    .bind(now)
-    .fetch_all(db)
     .await
 }

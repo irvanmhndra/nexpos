@@ -202,45 +202,35 @@ impl Totals {
     }
 }
 
-/// The best promotion for this subtotal: the named one, or the best active one.
-/// A failed lookup means no promotion, as in Go.
-async fn best_promotion(
+/// The promotion with this code and what it takes off, when it's running and the
+/// subtotal qualifies. Without a code there is none.
+async fn promotion_for(
     db: &PgPool,
     company_id: CompanyId,
     code: Option<&str>,
     subtotal: Decimal,
-) -> (Option<Promotion>, Decimal) {
-    let now = Utc::now();
-    let candidates = match code.filter(|c| !c.is_empty()) {
-        Some(code) => promotions::by_code(db, company_id, code)
-            .await
-            .ok()
-            .flatten()
-            .filter(|p| p.is_active && p.start_at <= now && p.end_at.is_none_or(|end| end >= now))
-            .into_iter()
-            .collect(),
-        None => promotions::active(db, company_id, now)
-            .await
-            .unwrap_or_default(),
+) -> Result<Option<(Promotion, Decimal)>> {
+    let Some(code) = code.map(str::trim).filter(|c| !c.is_empty()) else {
+        return Ok(None);
     };
-
-    let mut best = None;
-    let mut best_discount = Decimal::ZERO;
-    for promo in candidates {
-        let terms = PromoTerms {
-            discount_type: promo.discount_type.as_deref(),
-            discount_value: promo.discount_value,
-            min_purchase: promo.min_purchase,
-            max_discount: promo.max_discount,
-        };
-        if let Some(discount) = pricing::promotion_discount(&terms, subtotal)
-            && discount > best_discount
-        {
-            best_discount = discount;
-            best = Some(promo);
-        }
-    }
-    (best, best_discount)
+    let now = Utc::now();
+    let running =
+        |p: &Promotion| p.is_active && p.start_at <= now && p.end_at.is_none_or(|end| end >= now);
+    let Some(promo) = promotions::by_code(db, company_id, code)
+        .await?
+        .filter(running)
+    else {
+        return Ok(None);
+    };
+    let terms = PromoTerms {
+        discount_type: promo.discount_type.as_deref(),
+        discount_value: promo.discount_value,
+        min_purchase: promo.min_purchase,
+        max_discount: promo.max_discount,
+    };
+    Ok(pricing::promotion_discount(&terms, subtotal)
+        .filter(|discount| *discount > Decimal::ZERO)
+        .map(|discount| (promo, discount)))
 }
 
 /// What an order would cost; nothing is written.
@@ -258,7 +248,10 @@ pub async fn preview(
 
     let item_discount = totals.discount;
     let subtotal = totals.gross - item_discount;
-    let (promotion, promo_discount) = best_promotion(db, company_id, promo_code, subtotal).await;
+    let (promotion, promo_discount) = promotion_for(db, company_id, promo_code, subtotal)
+        .await?
+        .unzip();
+    let promo_discount = promo_discount.unwrap_or_default();
     totals.discount += promo_discount;
     Ok(Preview {
         subtotal,
@@ -511,8 +504,10 @@ pub async fn create(db: &PgPool, actor: Actor, new: &NewOrder<'_>) -> Result<i64
     }
 
     let subtotal = totals.gross - totals.discount;
-    let (promotion, promo_discount) =
-        best_promotion(db, company_id, new.promo_code, subtotal).await;
+    let (promotion, promo_discount) = promotion_for(db, company_id, new.promo_code, subtotal)
+        .await?
+        .unzip();
+    let promo_discount = promo_discount.unwrap_or_default();
     totals.discount += promo_discount;
 
     // The order, its items, payments, and any stock deduction commit together.
