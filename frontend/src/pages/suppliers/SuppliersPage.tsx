@@ -260,7 +260,16 @@ export function SuppliersPage() {
     try {
       await updateSupplier.mutateAsync({
         id: supplier.id,
-        supplier: { is_active: !supplier.is_active },
+        supplier: {
+          name: supplier.name,
+          code: supplier.code,
+          contact_name: supplier.contact_name || undefined,
+          phone: supplier.phone || undefined,
+          email: supplier.email || undefined,
+          address: supplier.address || undefined,
+          notes: supplier.notes || undefined,
+          is_active: !supplier.is_active,
+        },
       });
       toast.success(
         supplier.is_active ? 'Supplier dinonaktifkan' : 'Supplier diaktifkan'

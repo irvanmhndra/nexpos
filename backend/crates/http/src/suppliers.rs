@@ -36,7 +36,8 @@ struct SupplierRequest {
 }
 
 impl SupplierRequest {
-    fn validate(&self) -> AppResult<SupplierInput<'_>> {
+    /// `active` is for a request that doesn't say: the form has no such field.
+    fn validate(&self, active: bool) -> AppResult<SupplierInput<'_>> {
         let name = self.name.as_deref().unwrap_or_default();
         let code = self.code.as_deref().unwrap_or_default();
         Validator::new()
@@ -66,7 +67,7 @@ impl SupplierRequest {
             email: self.email.as_deref(),
             address: self.address.as_deref(),
             notes: self.notes.as_deref(),
-            is_active: self.is_active.unwrap_or(false),
+            is_active: self.is_active.unwrap_or(active),
         })
     }
 }
@@ -145,7 +146,7 @@ async fn create(
     user: AuthUser,
     JsonBody(req): JsonBody<SupplierRequest>,
 ) -> AppResult<Reply<SupplierResponse>> {
-    let input = req.validate()?;
+    let input = req.validate(true)?;
     if db::code_taken(&state.db, user.company_id, input.code, 0).await? {
         return Err(code_taken());
     }
@@ -180,10 +181,10 @@ async fn update(
     JsonBody(req): JsonBody<SupplierRequest>,
 ) -> AppResult<Reply<SupplierResponse>> {
     let id = parse_id(&id, "supplier")?;
-    let input = req.validate()?;
-    if db::get(&state.db, user.company_id, id).await?.is_none() {
-        return Err(not_found());
-    }
+    let current = db::get(&state.db, user.company_id, id)
+        .await?
+        .ok_or_else(not_found)?;
+    let input = req.validate(current.is_active)?;
     if db::code_taken(&state.db, user.company_id, input.code, id).await? {
         return Err(code_taken());
     }

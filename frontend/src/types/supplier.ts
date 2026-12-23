@@ -23,13 +23,7 @@ export interface CreateSupplierRequest {
   notes?: string;
 }
 
-export interface UpdateSupplierRequest {
-  name?: string;
-  code?: string;
-  contact_name?: string;
-  phone?: string;
-  email?: string;
-  address?: string;
-  notes?: string;
+/** Replaces the whole supplier: a field left out is cleared, except `is_active`. */
+export interface UpdateSupplierRequest extends CreateSupplierRequest {
   is_active?: boolean;
 }
