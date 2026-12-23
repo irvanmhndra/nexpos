@@ -15,6 +15,16 @@ export function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
+/** A short amount for chart axes: "Rp 45 rb", "Rp 1,2 jt". */
+export function formatShortCurrency(amount: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(amount);
+}
+
 /**
  * Format number with thousand separators
  * @param num - Number to format

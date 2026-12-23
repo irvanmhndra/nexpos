@@ -6,14 +6,22 @@ interface StatsCardProps {
   value: string | number;
   icon: string;
   trend?: {
-    value: string;
-    isPositive: boolean;
+    /** Growth in percent; 0 is neither good nor bad. */
+    percent: number;
     label: string;
   };
   className?: string;
 }
 
+function trendLook(percent: number) {
+  if (percent > 0) return { icon: 'trending_up', color: 'text-green-600' };
+  if (percent < 0) return { icon: 'trending_down', color: 'text-red-600' };
+  return { icon: 'trending_flat', color: 'text-text-sub dark:text-gray-400' };
+}
+
 export function StatsCard({ title, value, icon, trend, className }: StatsCardProps) {
+  const look = trendLook(trend?.percent ?? 0);
+
   return (
     <Card variant="bordered" padding="md" className={cn('transition-all hover:shadow-md', className)}>
       <div className="flex items-center justify-between mb-3">
@@ -27,18 +35,10 @@ export function StatsCard({ title, value, icon, trend, className }: StatsCardPro
 
       {trend && (
         <div className="flex items-center gap-1 text-sm">
-          <Icon
-            name={trend.isPositive ? 'trending_up' : 'trending_down'}
-            size="sm"
-            className={trend.isPositive ? 'text-green-600' : 'text-red-600'}
-          />
-          <span
-            className={cn(
-              'font-medium',
-              trend.isPositive ? 'text-green-600' : 'text-red-600'
-            )}
-          >
-            {trend.value}
+          <Icon name={look.icon} size="sm" className={look.color} />
+          <span className={cn('font-medium', look.color)}>
+            {trend.percent > 0 && '+'}
+            {trend.percent}%
           </span>
           <span className="text-text-sub dark:text-gray-500 ml-1">{trend.label}</span>
         </div>

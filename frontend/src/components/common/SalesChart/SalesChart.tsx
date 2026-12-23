@@ -9,7 +9,7 @@ import {
   ResponsiveContainer,
   Legend,
 } from 'recharts';
-import { formatCurrency } from '@/utils';
+import { formatCurrency, formatShortCurrency } from '@/utils';
 
 interface SalesTrendData {
   date: string;
@@ -59,7 +59,8 @@ export function SalesChart({ data }: SalesChartProps) {
             yAxisId="left"
             className="text-xs text-text-sub dark:text-gray-400"
             tick={{ fill: 'currentColor' }}
-            tickFormatter={value => `${(value / 1000000).toFixed(0)}M`}
+            tickFormatter={formatShortCurrency}
+            width={72}
           />
           <YAxis
             yAxisId="right"

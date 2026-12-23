@@ -7,7 +7,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { formatCurrency } from '@/utils';
+import { formatCurrency, formatShortCurrency } from '@/utils';
 
 interface BarChartData {
   name: string;
@@ -40,7 +40,7 @@ export function BarChart({ data, color = '#137fec', valuePrefix = '', height = 3
             tick={{ fill: 'currentColor' }}
             tickFormatter={value => {
               if (valuePrefix === 'Rp') {
-                return `${(value / 1000000).toFixed(0)}M`;
+                return formatShortCurrency(value);
               }
               return value;
             }}

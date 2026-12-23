@@ -27,8 +27,7 @@ export function DashboardPage() {
           value: formatCurrency(stats.totalSales),
           icon: 'payments',
           trend: {
-            value: `${stats.salesGrowth > 0 ? '+' : ''}${stats.salesGrowth}%`,
-            isPositive: stats.salesGrowth > 0,
+            percent: stats.salesGrowth,
             label: 'dari bulan lalu',
           },
         },
@@ -37,8 +36,7 @@ export function DashboardPage() {
           value: stats.newOrders,
           icon: 'shopping_bag',
           trend: {
-            value: `${stats.ordersGrowth > 0 ? '+' : ''}${stats.ordersGrowth}%`,
-            isPositive: stats.ordersGrowth > 0,
+            percent: stats.ordersGrowth,
             label: 'dari bulan lalu',
           },
         },
@@ -47,8 +45,7 @@ export function DashboardPage() {
           value: stats.newCustomers,
           icon: 'person_add',
           trend: {
-            value: `${stats.customersGrowth > 0 ? '+' : ''}${stats.customersGrowth}%`,
-            isPositive: stats.customersGrowth > 0,
+            percent: stats.customersGrowth,
             label: 'dari bulan lalu',
           },
         },
@@ -57,8 +54,7 @@ export function DashboardPage() {
           value: formatCurrency(stats.netIncome),
           icon: 'account_balance_wallet',
           trend: {
-            value: `${stats.incomeGrowth > 0 ? '+' : ''}${stats.incomeGrowth}%`,
-            isPositive: stats.incomeGrowth > 0,
+            percent: stats.incomeGrowth,
             label: 'dari bulan lalu',
           },
         },

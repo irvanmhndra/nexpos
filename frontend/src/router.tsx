@@ -1,8 +1,9 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, type RouteObject } from 'react-router-dom';
 import { MainLayout, AuthLayout, POSLayout } from './components/layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { ErrorPage } from './pages/error/ErrorPage';
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   // Platform panel: the internal team's own sign-in and screens, apart from tenants
   {
     path: '/platform/login',
@@ -294,4 +295,6 @@ export const router = createBrowserRouter([
       },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter([{ errorElement: <ErrorPage />, children: routes }]);
