@@ -4,11 +4,7 @@ import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { SupportBanner } from './SupportBanner';
 
-interface MainLayoutProps {
-  title?: string;
-}
-
-export function MainLayout({ title }: MainLayoutProps) {
+export function MainLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigation = useNavigation();
   const isLoading = navigation.state === 'loading';
@@ -39,7 +35,7 @@ export function MainLayout({ title }: MainLayoutProps) {
           </div>
         )}
         <SupportBanner />
-        <Header title={title} onMenuClick={() => setSidebarOpen(true)} />
+        <Header onMenuClick={() => setSidebarOpen(true)} />
 
         {/* Page Content */}
         <div className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 scroll-smooth bg-background-light dark:bg-background-dark">

@@ -1,17 +1,17 @@
 import { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Icon, Avatar } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranch } from '@/contexts/BranchContext';
 import { useInventoryStats } from '@/hooks/useInventory';
 import { useStockAlerts } from '@/hooks/useStockAlerts';
+import { pageTitle } from './navigation';
 
 interface HeaderProps {
-  title?: string;
   onMenuClick?: () => void;
 }
 
-export function Header({ title = 'Dashboard', onMenuClick }: HeaderProps) {
+export function Header({ onMenuClick }: HeaderProps) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isBranchOpen, setIsBranchOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -19,6 +19,7 @@ export function Header({ title = 'Dashboard', onMenuClick }: HeaderProps) {
   const branchRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { user, logout } = useAuth();
   const { activeBranch, setActiveBranch, branches, isLoading: isBranchLoading } = useBranch();
 
@@ -98,7 +99,7 @@ export function Header({ title = 'Dashboard', onMenuClick }: HeaderProps) {
         {/* Page Title */}
         <div className="hidden md:flex flex-col">
           <h2 className="text-text-main dark:text-white text-lg font-bold leading-tight tracking-[-0.015em]">
-            {title}
+            {pageTitle(pathname)}
           </h2>
         </div>
 
@@ -300,16 +301,6 @@ export function Header({ title = 'Dashboard', onMenuClick }: HeaderProps) {
                 >
                   <Icon name="person" size={20} className="text-text-sub dark:text-gray-400" />
                   <span className="text-sm font-medium text-text-main dark:text-white">Profil Saya</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setIsDropdownOpen(false);
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-background-light dark:hover:bg-background-dark text-left transition-colors"
-                >
-                  <Icon name="help" size={20} className="text-text-sub dark:text-gray-400" />
-                  <span className="text-sm font-medium text-text-main dark:text-white">Bantuan</span>
                 </button>
               </div>
 
