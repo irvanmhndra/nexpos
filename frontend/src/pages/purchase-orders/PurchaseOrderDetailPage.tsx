@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Card, Badge, Button, Input, Icon } from '@/components/ui';
 import { usePurchaseOrder, useReceivePurchaseOrder } from '@/hooks/usePurchaseOrders';
-import { formatCurrency, formatDate, getApiErrorMessage } from '@/utils';
+import { formatCurrency, formatDate, showApiError } from '@/utils';
 import type { POStatus, PurchaseOrderItem, ReceivePOItemInput } from '@/types/purchaseOrder';
 
 const STATUS_BADGE_MAP: Record<POStatus, 'gray' | 'warning' | 'info' | 'success' | 'danger'> = {
@@ -173,7 +173,7 @@ export function PurchaseOrderDetailPage() {
       toast.success('Barang berhasil diterima');
       setIsReceiveOpen(false);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 

@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { Card, Button, Icon } from '@/components/ui';
 import { useCreateStockOpname } from '@/hooks/useStockOpnames';
 import { useBranch } from '@/contexts/BranchContext';
-import { getApiErrorMessage } from '@/utils';
+import { showApiError } from '@/utils';
 
 export function StockOpnameNewPage() {
   const navigate = useNavigate();
@@ -27,7 +27,7 @@ export function StockOpnameNewPage() {
       toast.success('Stock opname dibuat. Mulai menghitung fisik.');
       navigate(`/stock-opnames/${result.id}`);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 

@@ -1,7 +1,6 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import toast from 'react-hot-toast';
 import type { ReactNode } from 'react';
-import { getApiErrorMessage } from '@/utils';
+import { showApiError } from '@/utils';
 
 const queryClient = new QueryClient({
   // One write touches many screens: a sale changes stock, the dashboard, the
@@ -22,7 +21,7 @@ const queryClient = new QueryClient({
     mutations: {
       onError: (error, _variables, _context, mutation) => {
         if (mutation.meta?.suppressToast) return;
-        toast.error(getApiErrorMessage(error));
+        showApiError(error);
       },
     },
   },

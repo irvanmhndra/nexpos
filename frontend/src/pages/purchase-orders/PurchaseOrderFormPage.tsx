@@ -5,7 +5,7 @@ import { Card, Button, Input, Icon } from '@/components/ui';
 import { useSuppliers } from '@/hooks/useSuppliers';
 import { useCreatePurchaseOrder } from '@/hooks/usePurchaseOrders';
 import { useBranch } from '@/contexts/BranchContext';
-import { formatCurrency, getApiErrorMessage } from '@/utils';
+import { formatCurrency, showApiError } from '@/utils';
 import { productsService } from '@/services/productsService';
 import type { CreatePOItemInput } from '@/types/purchaseOrder';
 
@@ -116,7 +116,7 @@ export function PurchaseOrderFormPage() {
       toast.success('Purchase Order berhasil dibuat');
       navigate(`/purchase-orders/${po.id}`);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 

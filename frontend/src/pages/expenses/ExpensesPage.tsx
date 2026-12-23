@@ -10,7 +10,7 @@ import {
   useExpenseCategories,
 } from '@/hooks/useExpenses';
 import { useBranch } from '@/contexts/BranchContext';
-import { formatCurrency, formatDate, getApiErrorMessage, toLocalDateString } from '@/utils';
+import { formatCurrency, formatDate, showApiError, toLocalDateString } from '@/utils';
 import type { Expense, CreateExpenseRequest, UpdateExpenseRequest } from '@/types/expense';
 
 interface ExpenseFormData {
@@ -262,7 +262,7 @@ export function ExpensesPage() {
       toast.success('Pengeluaran berhasil dicatat');
       setIsModalOpen(false);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -273,7 +273,7 @@ export function ExpensesPage() {
       toast.success('Pengeluaran berhasil diperbarui');
       setEditingExpense(null);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -283,7 +283,7 @@ export function ExpensesPage() {
         await deleteExpense.mutateAsync(id);
         toast.success('Pengeluaran berhasil dihapus');
       } catch (err) {
-        toast.error(getApiErrorMessage(err));
+        showApiError(err);
       }
     }
   };

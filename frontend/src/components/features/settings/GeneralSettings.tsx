@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { Button, Icon } from '@/components/ui';
 import { useThemeStore } from '@/store/themeStore';
 import { authService } from '@/services/authService';
-import { getApiErrorMessage } from '@/utils/apiError';
+import { showApiError } from '@/utils/apiError';
 
 type DateFormat = 'DD/MM/YYYY' | 'YYYY-MM-DD' | 'MM/DD/YYYY';
 
@@ -41,7 +41,7 @@ export function GeneralSettings() {
       setPasswords({ current: '', new: '', confirm: '' });
       toast.success('Kata sandi diperbarui. Perangkat lain sudah dikeluarkan.');
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Gagal memperbarui kata sandi'));
+      showApiError(err, 'Gagal memperbarui kata sandi');
     } finally {
       setIsChangingPassword(false);
     }

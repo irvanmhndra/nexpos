@@ -8,7 +8,7 @@ import {
   useCompleteStockOpname,
   useCancelStockOpname,
 } from '@/hooks/useStockOpnames';
-import { formatCurrency, formatDate, getApiErrorMessage } from '@/utils';
+import { formatCurrency, formatDate, showApiError } from '@/utils';
 import type { StockOpnameItem, StockOpnameStatus } from '@/types/stockOpname';
 
 const STATUS_BADGE_MAP: Record<StockOpnameStatus, 'warning' | 'success' | 'danger'> = {
@@ -101,7 +101,7 @@ export function StockOpnameDetailPage() {
       });
       toast.success(`${dirtyDrafts.length} item disimpan`);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -117,7 +117,7 @@ export function StockOpnameDetailPage() {
       toast.success('Stock opname diselesaikan. Stok disesuaikan.');
       setShowCompleteConfirm(false);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -127,7 +127,7 @@ export function StockOpnameDetailPage() {
       toast.success('Stock opname dibatalkan');
       setShowCancelConfirm(false);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 

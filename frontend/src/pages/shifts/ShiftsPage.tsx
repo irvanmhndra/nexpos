@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { Card, Badge, Button, Input, Dropdown, Icon } from '@/components/ui';
 import { useShifts, useCurrentShift, useOpenShift, useCloseShift } from '@/hooks/useShifts';
 import { useBranch } from '@/contexts/BranchContext';
-import { formatCurrency, formatDate, getApiErrorMessage } from '@/utils';
+import { formatCurrency, formatDate, showApiError } from '@/utils';
 import type { Shift, ShiftStatus } from '@/types/shift';
 
 const STATUS_BADGE_MAP: Record<ShiftStatus, 'success' | 'gray'> = {
@@ -246,7 +246,7 @@ export function ShiftsPage() {
       setIsOpenShiftModalOpen(false);
       refetchCurrentShift();
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -261,7 +261,7 @@ export function ShiftsPage() {
       setIsCloseShiftModalOpen(false);
       refetchCurrentShift();
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 

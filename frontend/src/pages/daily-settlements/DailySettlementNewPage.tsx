@@ -7,7 +7,7 @@ import {
   useDailySettlementReport,
 } from '@/hooks/useDailySettlements';
 import { useBranch } from '@/contexts/BranchContext';
-import { formatCurrency, getApiErrorMessage } from '@/utils';
+import { formatCurrency, showApiError } from '@/utils';
 import { PAYMENT_METHOD_LABELS } from './paymentMethodLabels';
 
 function todayISO(): string {
@@ -42,7 +42,7 @@ export function DailySettlementNewPage() {
       toast.success('Rekap dibuat. Masukkan setoran aktual.');
       navigate(`/daily-settlements/${result.id}`);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 

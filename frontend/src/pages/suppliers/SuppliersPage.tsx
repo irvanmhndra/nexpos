@@ -8,7 +8,7 @@ import {
   useUpdateSupplier,
   useDeleteSupplier,
 } from '@/hooks/useSuppliers';
-import { formatDate, getApiErrorMessage } from '@/utils';
+import { formatDate, showApiError } from '@/utils';
 import type { Supplier, CreateSupplierRequest } from '@/types/supplier';
 
 interface SupplierFormData {
@@ -241,7 +241,7 @@ export function SuppliersPage() {
       toast.success('Supplier berhasil ditambahkan');
       setIsModalOpen(false);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -252,7 +252,7 @@ export function SuppliersPage() {
       toast.success('Supplier berhasil diperbarui');
       setEditingSupplier(null);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -275,7 +275,7 @@ export function SuppliersPage() {
         supplier.is_active ? 'Supplier dinonaktifkan' : 'Supplier diaktifkan'
       );
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -285,7 +285,7 @@ export function SuppliersPage() {
         await deleteSupplier.mutateAsync(id);
         toast.success('Supplier berhasil dihapus');
       } catch (err) {
-        toast.error(getApiErrorMessage(err));
+        showApiError(err);
       }
     }
   };

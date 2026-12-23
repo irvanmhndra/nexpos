@@ -7,7 +7,7 @@ import {
   useBulkUpdateSettlementItems,
   useFinalizeDailySettlement,
 } from '@/hooks/useDailySettlements';
-import { formatCurrency, formatDate, getApiErrorMessage } from '@/utils';
+import { formatCurrency, formatDate, showApiError } from '@/utils';
 import type { DailySettlementStatus } from '@/types/dailySettlement';
 import { PAYMENT_METHOD_LABELS } from './paymentMethodLabels';
 
@@ -95,7 +95,7 @@ export function DailySettlementDetailPage() {
       });
       toast.success(`${dirtyDrafts.length} entry disimpan`);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -110,7 +110,7 @@ export function DailySettlementDetailPage() {
       toast.success('Rekap difinalisasi');
       setShowFinalizeConfirm(false);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 

@@ -8,7 +8,7 @@ import {
   useUpdateExpenseCategory,
   useDeleteExpenseCategory,
 } from '@/hooks/useExpenses';
-import { formatDate, getApiErrorMessage } from '@/utils';
+import { formatDate, showApiError } from '@/utils';
 import type { ExpenseCategory } from '@/types/expense';
 
 interface CategoryFormData {
@@ -155,7 +155,7 @@ export function ExpenseCategoriesPage() {
       toast.success('Kategori berhasil ditambahkan');
       setIsModalOpen(false);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -166,7 +166,7 @@ export function ExpenseCategoriesPage() {
       toast.success('Kategori berhasil diperbarui');
       setEditingCategory(null);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      showApiError(err);
     }
   };
 
@@ -176,7 +176,7 @@ export function ExpenseCategoriesPage() {
         await deleteCategory.mutateAsync(id);
         toast.success('Kategori berhasil dihapus');
       } catch (err) {
-        toast.error(getApiErrorMessage(err));
+        showApiError(err);
       }
     }
   };
