@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { productCategoriesService } from '@/services/productCategoriesService';
 import type { CreateProductCategoryRequest, UpdateProductCategoryRequest } from '@/types/product';
 
@@ -32,35 +32,20 @@ export function useProductCategory(id: number) {
 }
 
 export function useCreateProductCategory() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (category: CreateProductCategoryRequest) => productCategoriesService.createCategory(category),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['product-categories'] });
-    },
   });
 }
 
 export function useUpdateProductCategory() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: ({ id, category }: { id: number; category: UpdateProductCategoryRequest }) =>
       productCategoriesService.updateCategory(id, category),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['product-categories'] });
-    },
   });
 }
 
 export function useDeleteProductCategory() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (id: number) => productCategoriesService.deleteCategory(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['product-categories'] });
-    },
   });
 }

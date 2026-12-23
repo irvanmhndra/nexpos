@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { dailySettlementService } from '@/services/dailySettlementService';
 import type {
   CreateDailySettlementRequest,
@@ -40,44 +40,28 @@ export function useDailySettlementReport(branchId: number | undefined, date: str
 }
 
 export function useCreateDailySettlement() {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: CreateDailySettlementRequest) => dailySettlementService.create(request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['daily-settlements'] });
-    },
   });
 }
 
 export function useUpdateSettlementItem(settlementId: number) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ itemId, request }: { itemId: number; request: UpdateSettlementItemRequest }) =>
       dailySettlementService.updateItem(settlementId, itemId, request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['daily-settlements', settlementId] });
-    },
   });
 }
 
 export function useBulkUpdateSettlementItems(settlementId: number) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: BulkUpdateSettlementItemsRequest) =>
       dailySettlementService.bulkUpdateItems(settlementId, request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['daily-settlements', settlementId] });
-    },
   });
 }
 
 export function useFinalizeDailySettlement(settlementId: number) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: FinalizeDailySettlementRequest = {}) =>
       dailySettlementService.finalize(settlementId, request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['daily-settlements'] });
-    },
   });
 }

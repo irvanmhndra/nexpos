@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { productsService } from '@/services/productsService';
 import type { CreateProductRequest, UpdateProductRequest } from '@/types/product';
 
@@ -26,35 +26,20 @@ export function useProduct(id: number) {
 }
 
 export function useCreateProduct() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (product: CreateProductRequest) => productsService.createProduct(product),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['products'] });
-    },
   });
 }
 
 export function useUpdateProduct() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: ({ id, product }: { id: number; product: UpdateProductRequest }) =>
       productsService.updateProduct(id, product),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['products'] });
-    },
   });
 }
 
 export function useDeleteProduct() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (id: number) => productsService.deleteProduct(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['products'] });
-    },
   });
 }

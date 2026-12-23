@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { stockOpnameService } from '@/services/stockOpnameService';
 import type {
   CreateStockOpnameRequest,
@@ -30,55 +30,34 @@ export function useStockOpname(id: number) {
 }
 
 export function useCreateStockOpname() {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: CreateStockOpnameRequest) => stockOpnameService.create(request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['stock-opnames'] });
-    },
   });
 }
 
 export function useUpdateOpnameItem(opnameId: number) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ itemId, request }: { itemId: number; request: UpdateOpnameItemRequest }) =>
       stockOpnameService.updateItem(opnameId, itemId, request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['stock-opnames', opnameId] });
-    },
   });
 }
 
 export function useBulkUpdateOpnameItems(opnameId: number) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: BulkUpdateOpnameItemsRequest) =>
       stockOpnameService.bulkUpdateItems(opnameId, request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['stock-opnames', opnameId] });
-    },
   });
 }
 
 export function useCompleteStockOpname(opnameId: number) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: CompleteStockOpnameRequest = {}) =>
       stockOpnameService.complete(opnameId, request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['stock-opnames'] });
-      queryClient.invalidateQueries({ queryKey: ['inventory'] });
-    },
   });
 }
 
 export function useCancelStockOpname(opnameId: number) {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => stockOpnameService.cancel(opnameId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['stock-opnames'] });
-    },
   });
 }

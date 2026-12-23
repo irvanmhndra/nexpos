@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { inventoryService } from '@/services/inventoryService';
 import { useBranch } from '@/contexts/BranchContext';
 import type {
@@ -41,25 +41,14 @@ export function useMovementStats() {
 }
 
 export function useAdjustStock() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (request: AdjustStockRequest) => inventoryService.adjustStock(request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['inventory'] });
-      queryClient.invalidateQueries({ queryKey: ['products'] });
-    },
   });
 }
 
 export function useUpdateMinStock() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: ({ variantId, request }: { variantId: number; request: UpdateMinStockRequest }) =>
       inventoryService.updateMinStock(variantId, request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['inventory'] });
-    },
   });
 }

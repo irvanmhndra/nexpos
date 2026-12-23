@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { purchaseOrderService } from '@/services/purchaseOrderService';
 import type { CreatePORequest, ReceivePORequest } from '@/types/purchaseOrder';
 
@@ -26,25 +26,14 @@ export function usePurchaseOrder(id: number) {
 }
 
 export function useCreatePurchaseOrder() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (request: CreatePORequest) => purchaseOrderService.createPurchaseOrder(request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
-    },
   });
 }
 
 export function useReceivePurchaseOrder() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: ({ id, request }: { id: number; request: ReceivePORequest }) =>
       purchaseOrderService.receivePurchaseOrder(id, request),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
-      queryClient.invalidateQueries({ queryKey: ['inventory'] });
-    },
   });
 }

@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { expenseService } from '@/services/expenseService';
 import type { CreateExpenseRequest, UpdateExpenseRequest } from '@/types/expense';
 
@@ -27,36 +27,21 @@ export function useExpense(id: number) {
 }
 
 export function useCreateExpense() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (expense: CreateExpenseRequest) => expenseService.createExpense(expense),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['expenses'] });
-    },
   });
 }
 
 export function useUpdateExpense() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: ({ id, expense }: { id: number; expense: UpdateExpenseRequest }) =>
       expenseService.updateExpense(id, expense),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['expenses'] });
-    },
   });
 }
 
 export function useDeleteExpense() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (id: number) => expenseService.deleteExpense(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['expenses'] });
-    },
   });
 }
 
@@ -68,37 +53,22 @@ export function useExpenseCategories() {
 }
 
 export function useCreateExpenseCategory() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (category: { name: string; description?: string }) =>
       expenseService.createExpenseCategory(category),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['expense-categories'] });
-    },
   });
 }
 
 export function useUpdateExpenseCategory() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: ({ id, category }: { id: number; category: { name?: string; description?: string } }) =>
       expenseService.updateExpenseCategory(id, category),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['expense-categories'] });
-    },
   });
 }
 
 export function useDeleteExpenseCategory() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (id: number) => expenseService.deleteExpenseCategory(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['expense-categories'] });
-    },
   });
 }
 

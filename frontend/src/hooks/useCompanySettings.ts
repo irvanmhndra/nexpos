@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { companySettingsService } from '@/services/companySettingsService';
 import type { UpdateCompanySettingsRequest } from '@/types/companySettings';
 
@@ -11,12 +11,7 @@ export function useCompanySettings() {
 }
 
 export function useUpdateCompanySettings() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (req: UpdateCompanySettingsRequest) => companySettingsService.updateSettings(req),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['company-settings'] });
-    },
   });
 }

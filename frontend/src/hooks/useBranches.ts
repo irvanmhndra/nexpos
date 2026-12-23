@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { branchesService } from '@/services/branchesService';
 import type { CreateBranchRequest, UpdateBranchRequest } from '@/types/branch';
 
@@ -17,35 +17,20 @@ export function useBranches(params: UseBranchesParams = {}) {
 }
 
 export function useCreateBranch() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (branch: CreateBranchRequest) => branchesService.createBranch(branch),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['branches'] });
-    },
   });
 }
 
 export function useUpdateBranch() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: ({ id, branch }: { id: number; branch: UpdateBranchRequest }) =>
       branchesService.updateBranch(id, branch),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['branches'] });
-    },
   });
 }
 
 export function useDeleteBranch() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (id: number) => branchesService.deleteBranch(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['branches'] });
-    },
   });
 }
