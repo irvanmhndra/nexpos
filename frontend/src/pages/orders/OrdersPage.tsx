@@ -5,6 +5,7 @@ import { OrderDetailModal } from '@/components/features/orders/OrderDetailModal'
 import type { OrderFormData } from '@/components/features/orders/OrderFormModal';
 import { useOrders, useCreateOrder } from '@/hooks/useOrders';
 import { formatCurrency, formatDate } from '@/utils';
+import { showApiError } from '@/utils/apiError';
 import type { Order, CreateOrderRequest, OrderStatus, OrderPaymentStatus, PaymentMethod } from '@/types/order';
 
 export function OrdersPage() {
@@ -71,7 +72,7 @@ export function OrdersPage() {
       await createOrder.mutateAsync(createOrderData);
       setIsFormModalOpen(false);
     } catch (error) {
-      console.error('Error saving order:', error);
+      showApiError(error);
     }
   };
 

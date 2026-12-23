@@ -5,6 +5,10 @@ import type { Product } from '@/types/product';
 import type { FulfillmentType, PaymentMethod } from '@/types/order';
 import { useProducts } from '@/hooks/useProducts';
 import { useCustomers } from '@/hooks/useCustomers';
+import { useOrderPreview } from '@/hooks/useOrders';
+import { formatCurrency } from '@/utils';
+
+const PROMO_INVALID = 'Kode promo tidak berlaku untuk pesanan ini';
 
 interface OrderFormModalProps {
   isOpen: boolean;
@@ -65,6 +69,24 @@ export function OrderFormModal({
 
   const [errors, setErrors] = useState<Partial<Record<keyof OrderFormData, string>>>({});
 
+  // The API's total: it knows the tax and the promotion. Typing settles first.
+  const previewKey = JSON.stringify({
+    items: formData.items
+      .filter(item => item.productVariantId !== null && item.quantity > 0)
+      .map(item => ({ product_variant_id: item.productVariantId!, quantity: item.quantity })),
+    promoCode: formData.promoCode?.trim() ?? '',
+  });
+  const [settledKey, setSettledKey] = useState(previewKey);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledKey(previewKey), 300);
+    return () => clearTimeout(timer);
+  }, [previewKey]);
+  const settled = JSON.parse(settledKey) as { items: { product_variant_id: number; quantity: number }[]; promoCode: string };
+  const { data: preview, isFetching: isPreviewFetching } = useOrderPreview(isOpen ? settled.items : [], settled.promoCode);
+  const isPricing = isPreviewFetching || settledKey !== previewKey;
+  const promotion = isPricing ? undefined : preview?.applied_promotion;
+  const promoInvalid = !isPricing && !!settled.promoCode && !!preview && !promotion;
+
   // Reset form when modal opens
   useEffect(() => {
     if (isOpen) {
@@ -108,12 +130,18 @@ export function OrderFormModal({
       newErrors.shippingAddress = 'Alamat pengiriman wajib diisi untuk delivery';
     }
 
+    // Otherwise a mistyped code makes an order at full price.
+    if (promoInvalid) {
+      newErrors.promoCode = PROMO_INVALID;
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPricing) return;
     if (validateForm()) {
       // Prepare final form data with correct payment amount
       const finalData: OrderFormData = {
@@ -182,6 +210,7 @@ export function OrderFormModal({
   };
 
   const calculateTotal = () => {
+    if (preview && !isPricing) return preview.grand_total;
     return formData.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   };
 
@@ -573,6 +602,8 @@ export function OrderFormModal({
                 value={formData.promoCode || ''}
                 onChange={e => setFormData({ ...formData, promoCode: e.target.value.toUpperCase() })}
                 placeholder="Masukkan kode promo..."
+                error={promoInvalid ? PROMO_INVALID : undefined}
+                helperText={promotion ? `${promotion.name}: hemat ${formatCurrency(promotion.discount_amount)}` : undefined}
                 leftIcon={<Icon name="local_offer" size={20} />}
               />
             </div>
@@ -598,7 +629,7 @@ export function OrderFormModal({
           <Button variant="outline" onClick={onClose} disabled={isLoading}>
             Batal
           </Button>
-          <Button onClick={handleSubmit} disabled={isLoading}>
+          <Button onClick={handleSubmit} disabled={isLoading || isPricing}>
             {isLoading ? 'Memproses...' : payNow ? 'Buat & Bayar' : 'Simpan Draft'}
           </Button>
         </div>

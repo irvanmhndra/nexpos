@@ -137,7 +137,7 @@ function PromoFormModal({
         <form onSubmit={handleSubmit}>
           <div className="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto">
             <div className="grid grid-cols-2 gap-4">
-              <Input label="Kode Promo" placeholder="DISCOUNT50" value={form.code} onChange={set('code')} required fullWidth />
+              <Input label="Kode Promo" placeholder="DISCOUNT50" value={form.code} onChange={set('code')} helperText="Dipakai saat kasir memasukkan kode ini" required fullWidth />
               <Input label="Nama Promo" placeholder="Diskon 50%" value={form.name} onChange={set('name')} required fullWidth />
             </div>
 
@@ -190,7 +190,6 @@ function PromoFormModal({
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <Input label="Prioritas" type="number" placeholder="0" value={form.priority} onChange={set('priority')} fullWidth />
               <div className="flex items-end pb-1">
                 <div className="flex items-center gap-3 p-3 rounded-lg border border-border-light dark:border-gray-600">
                   <button
