@@ -2,7 +2,7 @@
 //! `PurchaseOrderHandler` and `PurchaseOrderService`. The flows are in
 //! `nexpos_app::purchase_orders`.
 //!
-//! Go behavior kept for the web app: the order goes to the session's branch, not
+//! The order goes to the branch the user works in (`AuthUser::branch_id`), not to
 //! `branch_id` in the body.
 
 use axum::{
@@ -246,7 +246,7 @@ async fn create(
         .collect();
     let created = purchase_orders::create(
         &state.db,
-        user.actor(),
+        user.actor()?,
         &NewPurchaseOrder {
             supplier_id,
             notes: req.notes.as_deref(),

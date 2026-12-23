@@ -205,7 +205,7 @@ async fn create(
         .finish()?;
     let id = stock_opnames::create(
         &state.db,
-        user.actor(),
+        user.actor()?,
         &NewOpname {
             branch_id,
             notes: req.notes.as_deref(),
@@ -284,7 +284,7 @@ async fn update_item(
 
     let item = stock_opnames::count_item(
         &state.db,
-        user.actor(),
+        user.actor()?,
         id,
         Count {
             item_id,
@@ -328,7 +328,7 @@ async fn bulk_update_items(
             notes: line.notes,
         })
         .collect();
-    stock_opnames::count_items(&state.db, user.actor(), id, counts).await?;
+    stock_opnames::count_items(&state.db, user.actor()?, id, counts).await?;
 
     let opname = load(&state.db, user.company_id, id).await?;
     Ok(success(
@@ -345,7 +345,7 @@ async fn complete(
     JsonBody(req): JsonBody<CompleteRequest>,
 ) -> AppResult<Reply<OpnameResponse>> {
     let id = parse_id(&id, "stock opname")?;
-    stock_opnames::complete(&state.db, user.actor(), id, req.notes).await?;
+    stock_opnames::complete(&state.db, user.actor()?, id, req.notes).await?;
 
     let opname = load(&state.db, user.company_id, id).await?;
     Ok(success(

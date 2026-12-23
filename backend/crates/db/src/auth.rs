@@ -283,6 +283,7 @@ pub struct AuthContext {
     pub id: i64,
     pub user_id: i64,
     pub company_id: CompanyId,
+    /// The session's branch, or the company's first for a user without one.
     pub branch_id: Option<i64>,
     pub access_token_expires_at: DateTime<Utc>,
     pub company_active: bool,
@@ -295,7 +296,10 @@ pub async fn auth_context(
 ) -> sqlx::Result<Option<AuthContext>> {
     sqlx::query_as!(
         AuthContext,
-        "SELECT s.id, s.user_id, s.company_id AS \"company_id: CompanyId\", s.branch_id, s.access_token_expires_at, \
+        "SELECT s.id, s.user_id, s.company_id AS \"company_id: CompanyId\", \
+             COALESCE(s.branch_id, (SELECT MIN(b.id) FROM branches b WHERE b.company_id = s.company_id AND b.is_active)) \
+                 AS \"branch_id?\", \
+             s.access_token_expires_at, \
              c.is_active AS company_active, pi.platform_user_id AS \"impersonated_by?\" \
          FROM user_sessions s \
          JOIN companies c ON c.id = s.company_id \

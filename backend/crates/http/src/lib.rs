@@ -111,6 +111,7 @@ fn cors() -> CorsLayer {
             header::AUTHORIZATION,
             header::CONTENT_TYPE,
             REQUEST_ID,
+            extract::BRANCH_ID,
         ])
 }
 

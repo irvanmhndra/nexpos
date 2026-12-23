@@ -8,15 +8,18 @@ use std::net::SocketAddr;
 use axum::{
     body::Bytes,
     extract::{ConnectInfo, FromRequest, FromRequestParts, Request},
-    http::{Method, StatusCode, header, request::Parts},
+    http::{HeaderName, Method, StatusCode, header, request::Parts},
 };
 use chrono::Utc;
-use nexpos_app::Actor;
+use nexpos_app::{Actor, branches};
 use nexpos_db::{CompanyId, auth as db};
 use nexpos_domain::auth::hash_token;
 use serde::de::DeserializeOwned;
 
-use crate::{AppError, AppState, envelope::FieldError};
+use crate::{AppError, AppResult, AppState, envelope::FieldError};
+
+/// The branch picked in the web app's header.
+pub const BRANCH_ID: HeaderName = HeaderName::from_static("x-branch-id");
 
 /// A JSON request body. Missing or `null` fields fall back to `Default`, so
 /// validation reports them the way Go does for zero values.
@@ -319,20 +322,42 @@ pub struct AuthUser {
     pub session_id: i64,
     pub user_id: i64,
     pub company_id: CompanyId,
+    /// The branch picked in the web app's header (`X-Branch-Id`), or the user's own.
+    /// `None` only when the company has no active branch.
     pub branch_id: Option<i64>,
     /// The platform staff member who opened this session, for support sessions.
     pub impersonated_by: Option<i64>,
 }
 
 impl AuthUser {
-    /// Go behavior kept: a session without a branch works in branch 1.
-    pub fn actor(&self) -> Actor {
-        Actor {
+    /// Who does a write, and in which branch.
+    pub fn actor(&self) -> AppResult<Actor> {
+        Ok(Actor {
             company_id: self.company_id,
-            branch_id: self.branch_id.unwrap_or(1),
+            branch_id: self
+                .branch_id
+                .ok_or_else(|| AppError::bad_request("Company has no active branch"))?,
             user_id: self.user_id,
-        }
+        })
     }
+}
+
+/// The branch the request names in `X-Branch-Id`, which must be the company's.
+async fn picked_branch(
+    parts: &Parts,
+    state: &AppState,
+    company_id: CompanyId,
+) -> AppResult<Option<i64>> {
+    let Some(value) = parts.headers.get(BRANCH_ID) else {
+        return Ok(None);
+    };
+    let id = value
+        .to_str()
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .ok_or_else(|| AppError::bad_request("invalid branch ID"))?;
+    branches::check_owned(&state.db, company_id, id).await?;
+    Ok(Some(id))
 }
 
 /// What a support session may call besides GET: requests that only compute.
@@ -372,6 +397,8 @@ impl FromRequestParts<AppState> for AuthUser {
             return Err(AppError::read_only_session());
         }
 
+        let picked = picked_branch(parts, state, session.company_id).await?;
+
         // Best-effort, like Go: a failed touch never fails the request.
         let _ = db::touch_session(&state.db, session.id).await;
 
@@ -379,7 +406,7 @@ impl FromRequestParts<AppState> for AuthUser {
             session_id: session.id,
             user_id: session.user_id,
             company_id: session.company_id,
-            branch_id: session.branch_id,
+            branch_id: picked.or(session.branch_id),
             impersonated_by: session.impersonated_by,
         })
     }

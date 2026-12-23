@@ -1,7 +1,8 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useLayoutEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { Branch } from '@/types/branch';
+import { workInBranch } from '@/services/api';
 import { branchesService } from '@/services/branchesService';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -17,7 +18,7 @@ interface BranchContextType {
 const BranchContext = createContext<BranchContextType | undefined>(undefined);
 
 export function BranchProvider({ children }: { children: ReactNode }) {
-  const [activeBranch, setActiveBranchState] = useState<Branch | null>(null);
+  const [pickedId, setPickedId] = useState(() => localStorage.getItem(STORAGE_KEY));
   const { user } = useAuth();
 
   const { data, isLoading } = useQuery({
@@ -29,37 +30,21 @@ export function BranchProvider({ children }: { children: ReactNode }) {
 
   const branches = data?.data || [];
 
-  // Once branches are loaded, resolve active branch:
-  // 1. localStorage (user's explicit choice)
-  // 2. user.default_branch from login response
-  // 3. first branch in list
-  useEffect(() => {
-    if (branches.length === 0) return;
+  // The branch picked on this device, else the user's own, else the first. Another
+  // company's leftover pick is not in the list, so it never counts.
+  const activeBranch =
+    branches.find(b => String(b.id) === pickedId) ??
+    branches.find(b => b.id === user?.default_branch?.id) ??
+    branches[0] ??
+    null;
+  const activeId = activeBranch?.id ?? null;
 
-    const storedId = localStorage.getItem(STORAGE_KEY);
-    if (storedId) {
-      const found = branches.find(b => String(b.id) === storedId);
-      if (found) {
-        setActiveBranchState(found);
-        return;
-      }
-    }
-
-    if (user?.default_branch) {
-      const found = branches.find(b => b.id === user.default_branch!.id);
-      if (found) {
-        setActiveBranchState(found);
-        return;
-      }
-    }
-
-    setActiveBranchState(branches[0]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [branches, user?.default_branch?.id]);
+  // Before the pages' own effects, which fetch with it.
+  useLayoutEffect(() => workInBranch(activeId), [activeId]);
 
   const setActiveBranch = (branch: Branch) => {
     localStorage.setItem(STORAGE_KEY, String(branch.id));
-    setActiveBranchState(branch);
+    setPickedId(String(branch.id));
   };
 
   return (

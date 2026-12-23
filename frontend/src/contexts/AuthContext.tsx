@@ -1,6 +1,7 @@
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { workInBranch } from '@/services/api';
 import { messageForCode } from '@/utils/apiError';
 
 interface User {
@@ -42,6 +43,12 @@ const STORAGE_KEYS = {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+
+  // The next person on this device must not see, or work in, what this one did.
+  const forgetSession = () => {
+    queryClient.clear();
+    workInBranch(null);
+  };
   const [user, setUser] = useState<User | null>(() => {
     const storedUser = localStorage.getItem(STORAGE_KEYS.USER);
     const accessToken = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
@@ -72,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, access_token);
     localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refresh_token);
 
-    queryClient.clear();
+    forgetSession();
     setUser(userData);
   };
 
@@ -99,7 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, access_token);
     localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refresh_token);
 
-    queryClient.clear();
+    forgetSession();
     setUser(userData);
   };
 
@@ -126,8 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
     localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
     localStorage.removeItem('nexpos_support_session');
-    // The next person on this device must not see this one's data.
-    queryClient.clear();
+    forgetSession();
     setUser(null);
   };
 

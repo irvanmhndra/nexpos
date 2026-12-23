@@ -203,7 +203,7 @@ async fn create(
         offline_id: req.offline_id.as_deref(),
         promo_code: req.promo_code.as_deref(),
     };
-    let id = orders::create(&state.db, user.actor(), &order).await?;
+    let id = orders::create(&state.db, user.actor()?, &order).await?;
     Ok(success(
         StatusCode::CREATED,
         "Order created successfully",

@@ -13,6 +13,12 @@ export const api = axios.create({
   },
 });
 
+/** The branch every request works in: the one picked in the header. */
+export function workInBranch(id: number | null) {
+  if (id === null) delete api.defaults.headers.common['X-Branch-Id'];
+  else api.defaults.headers.common['X-Branch-Id'] = String(id);
+}
+
 api.interceptors.request.use(config => {
   const token = localStorage.getItem(ACCESS_TOKEN);
   if (token) {

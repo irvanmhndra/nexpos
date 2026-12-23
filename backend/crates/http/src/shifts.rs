@@ -178,7 +178,7 @@ async fn current(State(state): State<AppState>, user: AuthUser) -> AppResult<Rep
     let shift = db::open_shift(
         &state.db,
         user.company_id,
-        user.branch_id.unwrap_or(1),
+        user.actor()?.branch_id,
         user.user_id,
     )
     .await?
