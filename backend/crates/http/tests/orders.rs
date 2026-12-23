@@ -12,6 +12,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 mod common;
+mod shop;
 
 async fn post(app: &Router, path: &str, token: &str, body: Value) -> (StatusCode, Value) {
     let mut req = Request::post(path)
@@ -76,4 +77,24 @@ async fn fulfillment_status_scenario(db: PgPool) {
 #[tokio::test]
 async fn an_unknown_fulfillment_status_is_a_field_error() {
     common::with_database("nexpos_orders_it", fulfillment_status_scenario).await;
+}
+
+/// Two cashiers taking payment in the same moment.
+async fn sales_at_the_same_moment(db: PgPool) {
+    let (app, token) = shop::new_shop(db, "toko").await;
+    let branch = shop::first_branch(&app, &token).await;
+    let variant = shop::stocked_product(&app, &token, &[branch]).await;
+    let mut sales = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let (app, token) = (app.clone(), token.clone());
+        sales.spawn(async move { post(&app, "/api/v1/orders", &token, shop::sale(variant)).await });
+    }
+    for (status, body) in sales.join_all().await {
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+}
+
+#[tokio::test]
+async fn every_sale_gets_its_own_number() {
+    common::with_database("nexpos_order_no_it", sales_at_the_same_moment).await;
 }

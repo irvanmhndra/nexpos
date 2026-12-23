@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use nexpos_domain::status::{FulfillmentType, OrderStatus, PaymentState, PaymentStatus};
 use rust_decimal::Decimal;
 use serde_json::Value;
-use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder, types::Json};
+use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder, types::Json};
 
 use crate::CompanyId;
 
@@ -301,24 +301,28 @@ pub async fn update(db: impl PgExecutor<'_>, o: &Order) -> sqlx::Result<()> {
     Ok(())
 }
 
-/// `ORD-<prefix>-NNNN`: one past the highest number of the day for the branch.
+/// `ORD-<prefix>-NNNN`: one past the company's highest number of the day. Until the
+/// transaction ends, the company's other sales wait here for theirs.
 pub async fn next_order_no(
-    db: impl PgExecutor<'_>,
+    tx: &mut PgConnection,
     company_id: CompanyId,
-    branch_id: i64,
     date_prefix: &str,
-) -> String {
-    let next: i32 = sqlx::query_scalar!(
+) -> sqlx::Result<String> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtext('orders.order_no'), hashint8($1))",
+        company_id.0
+    )
+    .execute(&mut *tx)
+    .await?;
+    let next = sqlx::query_scalar!(
         "SELECT COALESCE(MAX(CAST(SUBSTRING(order_no FROM '[0-9]+$') AS INTEGER)), 0) + 1 AS \"next!\" \
-         FROM orders WHERE company_id = $1 AND branch_id = $2 AND order_no LIKE $3",
+         FROM orders WHERE company_id = $1 AND order_no LIKE $2",
         company_id.0,
-        branch_id,
         format!("ORD-{date_prefix}-%")
     )
-    .fetch_one(db)
-    .await
-    .unwrap_or(1);
-    format!("ORD-{date_prefix}-{next:04}")
+    .fetch_one(tx)
+    .await?;
+    Ok(format!("ORD-{date_prefix}-{next:04}"))
 }
 
 pub async fn create_item(db: impl PgExecutor<'_>, i: &NewItem<'_>) -> sqlx::Result<()> {

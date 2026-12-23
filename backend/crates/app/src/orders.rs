@@ -437,9 +437,6 @@ pub async fn create(db: &PgPool, actor: Actor, new: &NewOrder<'_>) -> Result<i64
         return Err(Error::CustomerRequired);
     }
 
-    let date = Local::now().format("%Y%m%d").to_string();
-    let order_no = db::next_order_no(db, company_id, branch_id, &date).await;
-
     let rules = price_rules(&settings);
     let mut totals = Totals::default();
     let mut lines = Vec::with_capacity(new.items.len());
@@ -464,6 +461,8 @@ pub async fn create(db: &PgPool, actor: Actor, new: &NewOrder<'_>) -> Result<i64
 
     // The order, its items, payments, and any stock deduction commit together.
     let mut tx = db.begin().await?;
+    let date = Local::now().format("%Y%m%d").to_string();
+    let order_no = db::next_order_no(&mut tx, company_id, &date).await?;
     let id = db::create(
         &mut *tx,
         &db::NewOrder {

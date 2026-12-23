@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT COALESCE(MAX(CAST(SUBSTRING(order_no FROM '[0-9]+$') AS INTEGER)), 0) + 1 AS \"next!\" FROM orders WHERE company_id = $1 AND branch_id = $2 AND order_no LIKE $3",
+  "query": "SELECT COALESCE(MAX(CAST(SUBSTRING(order_no FROM '[0-9]+$') AS INTEGER)), 0) + 1 AS \"next!\" FROM orders WHERE company_id = $1 AND order_no LIKE $2",
   "describe": {
     "columns": [
       {
@@ -13,7 +13,6 @@
     "parameters": {
       "Left": [
         "Int8",
-        "Int8",
         "Text"
       ]
     },
@@ -21,5 +20,5 @@
       null
     ]
   },
-  "hash": "8da59e34d8ac44a4f78200946a08e11ff04aa63cc46bf7209407acc33fc2d48f"
+  "hash": "58bd86a90cb039f1df1364a49157b04233db1bcdd446a4a46b4b32d18b196ce4"
 }
