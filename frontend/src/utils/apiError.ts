@@ -16,6 +16,7 @@ const MESSAGES: Record<string, string> = {
   COMPANY_SUSPENDED: 'Akun bisnis ini sedang dinonaktifkan. Hubungi tim Nexpos untuk mengaktifkannya kembali.',
   READ_ONLY_SESSION: 'Ini sesi support (hanya baca), jadi perubahan tidak disimpan.',
   TOO_MANY_ATTEMPTS: 'Terlalu banyak percobaan yang gagal. Coba lagi dalam 15 menit, atau atur ulang kata sandi.',
+  BRANCH_NOT_ALLOWED: 'Kamu tidak ditugaskan di cabang ini. Muat ulang halaman untuk pindah ke cabangmu.',
   EMAIL_ALREADY_EXISTS: 'Email ini sudah dipakai akun lain.',
   USER_INACTIVE: 'Akun kamu sedang dinonaktifkan. Hubungi pemilik usaha.',
   INVALID_RESET_TOKEN: 'Tautan ini tidak valid, sudah dipakai, atau sudah kedaluwarsa. Minta tautan baru.',
@@ -37,6 +38,7 @@ const TRANSLATIONS: Record<string, string> = {
   'The company needs at least one active owner': 'Usaha ini harus punya minimal satu pemilik yang aktif.',
   'This user has recorded sales or shifts. Deactivate the account instead.':
     'Pengguna ini sudah punya riwayat penjualan atau shift. Nonaktifkan saja akunnya.',
+  'There is no active branch to work in': 'Kamu belum punya cabang yang aktif. Hubungi pemilik usaha.',
   'Insufficient stock': 'Stok tidak cukup.',
   'Shift is not open': 'Shift ini sudah ditutup.',
   'Settlement is not in draft status': 'Rekap ini sudah difinalisasi.',

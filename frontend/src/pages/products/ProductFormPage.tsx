@@ -161,7 +161,7 @@ export function ProductFormPage() {
               sku: v.sku,
               barcode: v.barcode || '',
               price: v.price,
-              standard_cost: v.standard_cost,
+              standard_cost: v.standard_cost ?? 0,
               is_default: v.is_default,
               sale_enabled: !!v.sale_price,
               sale_price: v.sale_price || 0,

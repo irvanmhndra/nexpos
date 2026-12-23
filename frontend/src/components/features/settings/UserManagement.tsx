@@ -2,9 +2,13 @@ import { useState } from 'react';
 import { Button, Icon, Input, Badge, Avatar } from '@/components/ui';
 import { DeleteConfirmModal } from '@/components/common/DeleteConfirmModal';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBranch } from '@/contexts/BranchContext';
 import { useRoles, useUsers, useCreateUser, useUpdateUser, useUpdateUserStatus, useDeleteUser } from '@/hooks/useUsers';
 import { roleDescription, roleLabel } from '@/utils/permissions';
 import type { Role, User, UserStatus, CreateUserRequest, UpdateUserRequest } from '@/types/user';
+
+/** An owner or admin works in every branch; the API leaves them there too. */
+const worksEverywhere = (role?: Role) => role?.code === 'owner' || role?.code === 'admin';
 
 interface UserFormModalProps {
   onClose: () => void;
@@ -23,11 +27,22 @@ function UserFormModal({ onClose, user, roles }: UserFormModalProps) {
     // A new account starts with the least access.
     roleId: user?.role_id ?? roles.find(role => role.code === 'staff')?.id,
   });
+  const { branches } = useBranch();
+  const [allBranches, setAllBranches] = useState(user?.all_branches ?? true);
+  const [branchIds, setBranchIds] = useState(user?.branch_ids ?? []);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
   const isLoading = createUser.isPending || updateUser.isPending;
+
+  const role = roles.find(r => r.id === formData.roleId);
+  const picksBranches = !!role && !worksEverywhere(role) && (branches.length > 1 || !allBranches);
+  // A branch closed since then is not in the list, so it can't stay ticked unseen.
+  const pickedIds = branchIds.filter(id => branches.some(branch => branch.id === id));
+
+  const toggleBranch = (id: number) =>
+    setBranchIds(pickedIds.includes(id) ? pickedIds.filter(other => other !== id) : [...pickedIds, id]);
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -39,6 +54,9 @@ function UserFormModal({ onClose, user, roles }: UserFormModalProps) {
       newErrors.email = 'Email wajib diisi';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = 'Format email tidak valid';
+    }
+    if (picksBranches && !allBranches && pickedIds.length === 0) {
+      newErrors.branches = 'Pilih minimal satu cabang';
     }
     if (!user) {
       // Creating new user - password required
@@ -59,6 +77,10 @@ function UserFormModal({ onClose, user, roles }: UserFormModalProps) {
   const handleSubmit = async () => {
     if (!validateForm()) return;
 
+    const chosen = allBranches ? [] : pickedIds;
+    const unchanged = chosen.join() === (user?.branch_ids ?? []).join() && allBranches === (user?.all_branches ?? true);
+    const branch_ids = picksBranches && !unchanged ? chosen : undefined;
+
     try {
       if (user) {
         // Update existing user
@@ -67,6 +89,7 @@ function UserFormModal({ onClose, user, roles }: UserFormModalProps) {
           email: formData.email,
           // Left out for one's own profile, which takes no permission to edit.
           role_id: formData.roleId !== user.role_id ? formData.roleId : undefined,
+          branch_ids,
         };
         await updateUser.mutateAsync({ id: user.id, data: updateData });
       } else {
@@ -76,6 +99,7 @@ function UserFormModal({ onClose, user, roles }: UserFormModalProps) {
           email: formData.email,
           password: formData.password,
           role_id: formData.roleId,
+          branch_ids,
         };
         await createUser.mutateAsync(createData);
       }
@@ -84,8 +108,6 @@ function UserFormModal({ onClose, user, roles }: UserFormModalProps) {
       console.error('Error saving user:', error);
     }
   };
-
-  const role = roles.find(r => r.id === formData.roleId);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
@@ -104,7 +126,7 @@ function UserFormModal({ onClose, user, roles }: UserFormModalProps) {
         </div>
 
         {/* Form */}
-        <div className="p-6 space-y-4">
+        <div className="max-h-[70vh] overflow-y-auto p-6 space-y-4">
           <div>
             <label className="block text-sm font-bold text-text-main dark:text-gray-200 mb-2">
               Nama Lengkap <span className="text-red-500">*</span>
@@ -149,6 +171,53 @@ function UserFormModal({ onClose, user, roles }: UserFormModalProps) {
               <p className="mt-1.5 text-xs text-text-sub dark:text-gray-400">{roleDescription(role.code)}</p>
             )}
           </div>
+
+          {picksBranches && (
+            <fieldset>
+              <legend className="block text-sm font-bold text-text-main dark:text-gray-200 mb-2">Bekerja di</legend>
+              <div className="flex gap-6 text-sm text-text-main dark:text-white">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="user-branches"
+                    checked={allBranches}
+                    onChange={() => setAllBranches(true)}
+                    className="accent-primary"
+                  />
+                  Semua cabang
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="user-branches"
+                    checked={!allBranches}
+                    onChange={() => setAllBranches(false)}
+                    className="accent-primary"
+                  />
+                  Cabang tertentu
+                </label>
+              </div>
+              {errors.branches && <p className="mt-1.5 text-xs text-red-500">{errors.branches}</p>}
+              {!allBranches && (
+                <div className="mt-3 max-h-40 overflow-y-auto rounded-lg border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
+                  {branches.map(branch => (
+                    <label
+                      key={branch.id}
+                      className="flex items-center gap-3 px-4 py-2.5 text-sm text-text-main dark:text-white cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={pickedIds.includes(branch.id)}
+                        onChange={() => toggleBranch(branch.id)}
+                        className="accent-primary"
+                      />
+                      {branch.name}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </fieldset>
+          )}
 
           {!user && (
             <>
@@ -204,8 +273,14 @@ export function UserManagement() {
 
   const { user: me, can } = useAuth();
   const { data: roles = [] } = useRoles();
+  const { branches } = useBranch();
   const isOwner = me?.role === 'owner';
   const roleOf = (user: User) => roles.find(role => role.id === user.role_id);
+  const branchesOf = (user: User) =>
+    user.all_branches || worksEverywhere(roleOf(user))
+      ? null
+      : branches.filter(branch => (user.branch_ids ?? []).includes(branch.id)).map(branch => branch.name).join(', ') ||
+        'Belum ada cabang aktif';
   /** An owner's account is for owners only. */
   const mayChange = (user: User) => isOwner || roleOf(user)?.code !== 'owner';
 
@@ -367,6 +442,9 @@ export function UserManagement() {
                   <p className="text-sm text-text-sub dark:text-gray-400 truncate">
                     {user.email}
                   </p>
+                  {branchesOf(user) && (
+                    <p className="text-sm text-text-sub dark:text-gray-400 truncate">{branchesOf(user)}</p>
+                  )}
                 </div>
 
                 <div className="ml-auto flex items-center gap-3">

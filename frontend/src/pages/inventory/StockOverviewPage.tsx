@@ -307,19 +307,21 @@ export function StockOverviewPage() {
           </div>
         </Card>
 
-        <Card variant="bordered" padding="md">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-text-sub dark:text-gray-400 mb-1">Nilai Stok</p>
-              <p className="text-2xl font-bold text-text-main dark:text-white">
-                {formatCurrency(stats?.total_stock_value ?? 0)}
-              </p>
+        {stats?.total_stock_value !== undefined && (
+          <Card variant="bordered" padding="md">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-text-sub dark:text-gray-400 mb-1">Nilai Stok</p>
+                <p className="text-2xl font-bold text-text-main dark:text-white">
+                  {formatCurrency(stats.total_stock_value)}
+                </p>
+              </div>
+              <div className="w-12 h-12 rounded-full bg-green-50 dark:bg-green-900/20 flex items-center justify-center">
+                <Icon name="paid" size={24} className="text-green-600" />
+              </div>
             </div>
-            <div className="w-12 h-12 rounded-full bg-green-50 dark:bg-green-900/20 flex items-center justify-center">
-              <Icon name="paid" size={24} className="text-green-600" />
-            </div>
-          </div>
-        </Card>
+          </Card>
+        )}
       </div>
 
       {/* Filters */}

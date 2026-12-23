@@ -7,6 +7,7 @@ export type Permission =
   | 'inventory.adjust'
   | 'inventory.view'
   | 'orders.create'
+  | 'orders.discount'
   | 'orders.refund'
   | 'orders.view'
   | 'orders.void'

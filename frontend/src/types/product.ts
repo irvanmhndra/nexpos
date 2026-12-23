@@ -37,8 +37,9 @@ export interface ProductVariant {
   name: string;
   attributes: Record<string, unknown> | null;
   price: number;
-  standard_cost: number;
-  last_purchase_cost: number;
+  /** Costs are left out for a role that may not see them. */
+  standard_cost?: number;
+  last_purchase_cost?: number;
   is_default: boolean;
   is_active: boolean;
   sale_price?: number;

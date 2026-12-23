@@ -19,7 +19,11 @@ export function workInBranch(id: number | null) {
   else api.defaults.headers.common['X-Branch-Id'] = String(id);
 }
 
+/** What tells which branches there are, so it can't depend on the one picked. */
+const BRANCHLESS = /^\/(branches|auth)(\/|$)/;
+
 api.interceptors.request.use(config => {
+  if (BRANCHLESS.test(config.url ?? '')) config.headers.delete('X-Branch-Id');
   const token = localStorage.getItem(ACCESS_TOKEN);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;

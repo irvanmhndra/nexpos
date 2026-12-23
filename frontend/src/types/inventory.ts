@@ -18,7 +18,8 @@ export interface InventoryItem {
   branch_name: string;
   current_stock: number;
   min_stock: number;
-  stock_value: number;
+  /** Costs are left out for a role that may not see them. */
+  stock_value?: number;
   status: StockStatus;
   has_variants: boolean;
 }
@@ -48,7 +49,8 @@ export interface InventoryStats {
   total_sku: number;
   low_stock: number;
   out_of_stock: number;
-  total_stock_value: number;
+  /** Costs are left out for a role that may not see them. */
+  total_stock_value?: number;
 }
 
 export interface MovementStats {

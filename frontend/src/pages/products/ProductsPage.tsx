@@ -541,7 +541,7 @@ function ProductRow({
                         {formatCurrency(variant.price)}
                       </td>
                       <td className="py-2 text-text-sub dark:text-gray-400">
-                        {formatCurrency(variant.standard_cost)}
+                        {formatCurrency(variant.standard_cost ?? 0)}
                       </td>
                       <td className="py-2">
                         <Badge variant={variant.is_active ? 'success' : 'gray'} size="sm">

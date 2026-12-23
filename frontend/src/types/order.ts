@@ -9,12 +9,13 @@ export interface OrderItem {
   variant_name: string | null;
   variant_attributes: Record<string, unknown> | null;
   unit_price: number;
-  unit_cost: number;
+  /** Costs are left out for a role that may not see them. */
+  unit_cost?: number;
   quantity: number;
   discount_amount: number;
   tax_amount: number;
   subtotal: number;
-  cogs_amount: number;
+  cogs_amount?: number;
 }
 
 export interface OrderItemInput {

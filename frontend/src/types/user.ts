@@ -18,6 +18,9 @@ export interface User {
   email: string;
   name: string;
   status: UserStatus;
+  all_branches: boolean;
+  /** Where they work, the first being where they start; empty when `all_branches`. */
+  branch_ids: number[];
   created_at: string;
   updated_at: string;
 }
@@ -29,12 +32,16 @@ export interface CreateUserRequest {
   password: string;
   name: string;
   role_id?: number;
+  /** Empty or left out for every branch. */
+  branch_ids?: number[];
 }
 
 export interface UpdateUserRequest {
   email?: string;
   name?: string;
   role_id?: number;
+  /** Empty for every branch; left out to keep what it was. */
+  branch_ids?: number[];
 }
 
 export interface UpdateUserStatusRequest {
