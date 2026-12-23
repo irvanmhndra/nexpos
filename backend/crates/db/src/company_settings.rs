@@ -27,6 +27,36 @@ pub struct CompanySettings {
     pub updated_at: DateTime<Utc>,
 }
 
+/// `0001-01-01T00:00:00Z`: Go's zero time, which clients see as the dates of
+/// settings that were never saved.
+pub fn never_saved() -> DateTime<Utc> {
+    DateTime::from_timestamp(-62_135_596_800, 0).unwrap_or_default()
+}
+
+impl CompanySettings {
+    /// What a company has before its settings are first saved.
+    pub fn defaults(company_id: CompanyId) -> Self {
+        Self {
+            id: 0,
+            company_id,
+            tax_enabled: false,
+            tax_rate: Decimal::ZERO,
+            tax_inclusive: true,
+            rounding_enabled: false,
+            rounding_amount: Decimal::ZERO,
+            auto_complete_counter_orders: true,
+            require_customer_for_delivery: true,
+            receipt_header: None,
+            receipt_footer: None,
+            show_tax_on_receipt: true,
+            offline_mode_enabled: false,
+            max_offline_days: 7,
+            created_at: never_saved(),
+            updated_at: never_saved(),
+        }
+    }
+}
+
 pub async fn get(
     db: impl PgExecutor<'_>,
     company_id: CompanyId,

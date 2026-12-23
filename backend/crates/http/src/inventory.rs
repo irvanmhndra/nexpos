@@ -8,6 +8,7 @@ use axum::{
     routing::{get, post, put},
 };
 use chrono::{DateTime, Datelike, Local, TimeZone, Utc};
+use nexpos_app::branches;
 use nexpos_db::{
     products,
     stock::{self as db, InventoryFilter, InventoryRow, MovementFilter, MovementRow, NewMovement},
@@ -182,7 +183,7 @@ async fn adjust(
     {
         return Err(variant_not_found());
     }
-    crate::branches::check_owned(&state.db, user.company_id, branch_id).await?;
+    branches::check_owned(&state.db, user.company_id, branch_id).await?;
 
     // The new quantity is computed from the locked row, so a concurrent change
     // waits rather than being overwritten.
@@ -251,7 +252,7 @@ async fn update_min_stock(
     {
         return Err(variant_not_found());
     }
-    crate::branches::check_owned(&state.db, user.company_id, branch_id).await?;
+    branches::check_owned(&state.db, user.company_id, branch_id).await?;
     db::set_min_quantity(&state.db, variant_id, branch_id, min_quantity).await?;
     Ok(success_message(
         StatusCode::OK,

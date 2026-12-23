@@ -86,32 +86,10 @@ impl From<CompanySettings> for SettingsResponse {
     }
 }
 
-/// What a company has before its settings are first saved: id 0 and Go's zero time.
-pub(crate) fn defaults(company_id: CompanyId) -> CompanySettings {
-    CompanySettings {
-        id: 0,
-        company_id,
-        tax_enabled: false,
-        tax_rate: Decimal::ZERO,
-        tax_inclusive: true,
-        rounding_enabled: false,
-        rounding_amount: Decimal::ZERO,
-        auto_complete_counter_orders: true,
-        require_customer_for_delivery: true,
-        receipt_header: None,
-        receipt_footer: None,
-        show_tax_on_receipt: true,
-        offline_mode_enabled: false,
-        max_offline_days: 7,
-        created_at: crate::time::zero(),
-        updated_at: crate::time::zero(),
-    }
-}
-
 async fn show(State(state): State<AppState>, user: AuthUser) -> AppResult<Reply<SettingsResponse>> {
     let settings = db::get(&state.db, user.company_id)
         .await?
-        .unwrap_or_else(|| defaults(user.company_id));
+        .unwrap_or_else(|| CompanySettings::defaults(user.company_id));
     Ok(success(
         StatusCode::OK,
         "Company settings retrieved successfully",
@@ -142,7 +120,7 @@ async fn update(
 
     let mut s = db::get(&state.db, user.company_id)
         .await?
-        .unwrap_or_else(|| defaults(user.company_id));
+        .unwrap_or_else(|| CompanySettings::defaults(user.company_id));
 
     // Only the fields that were sent change; `null` means "not sent".
     s.tax_enabled = req.tax_enabled.unwrap_or(s.tax_enabled);

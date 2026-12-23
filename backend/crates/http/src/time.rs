@@ -58,12 +58,6 @@ pub fn render(at: &DateTime<Utc>) -> String {
     go_rfc3339(at, zone())
 }
 
-/// Go's zero `time.Time`, shown for rows that don't exist yet. It renders the
-/// same in every zone.
-pub fn zero() -> DateTime<Utc> {
-    DateTime::from_timestamp(ZERO_UNIX, 0).unwrap_or_default()
-}
-
 /// `0001-01-01T00:00:00Z` as Unix seconds.
 const ZERO_UNIX: i64 = -62_135_596_800;
 
@@ -99,7 +93,8 @@ mod tests {
 
     #[test]
     fn zero_time_is_year_one() {
-        assert_eq!(go_rfc3339(&zero(), Tz::UTC), "0001-01-01T00:00:00Z");
+        let zero = DateTime::from_timestamp(ZERO_UNIX, 0).unwrap();
+        assert_eq!(go_rfc3339(&zero, Tz::UTC), "0001-01-01T00:00:00Z");
     }
 
     #[test]

@@ -13,6 +13,7 @@ use axum::{
     routing::{get, patch, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use nexpos_app::branches::check_owned;
 use nexpos_db::{
     CompanyId,
     daily_settlements::{
@@ -25,7 +26,6 @@ use sqlx::PgPool;
 
 use crate::{
     AppError, AppResult, AppState,
-    branches::check_owned,
     envelope::{Pagination, Reply, success, success_with_pagination},
     extract::{AuthUser, JsonBody, Rule, Validator},
     params::{QueryParams, RawId, RawItemIds, parse_id},

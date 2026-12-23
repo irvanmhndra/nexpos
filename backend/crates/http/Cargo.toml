@@ -13,6 +13,7 @@ chrono-tz.workspace = true
 hex.workspace = true
 hmac.workspace = true
 lettre.workspace = true
+nexpos-app.workspace = true
 nexpos-db.workspace = true
 nexpos-domain.workspace = true
 reqwest.workspace = true

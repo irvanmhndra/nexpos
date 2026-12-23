@@ -8,6 +8,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
+use nexpos_app::branches;
 use nexpos_db::{
     orders,
     shifts::{self as db, ListFilter, Shift},
@@ -109,7 +110,7 @@ async fn open(
         .int("branch_id", branch_id, &[Rule::Required])
         .decimal("opening_float", req.opening_float, &[Rule::Min(0)])
         .finish()?;
-    crate::branches::check_owned(&state.db, user.company_id, branch_id).await?;
+    branches::check_owned(&state.db, user.company_id, branch_id).await?;
     if db::open_shift(&state.db, user.company_id, branch_id, user.user_id)
         .await?
         .is_some()

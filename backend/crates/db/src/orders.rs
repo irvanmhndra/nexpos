@@ -80,6 +80,14 @@ pub struct Payment {
     pub paid_at: DateTime<Utc>,
 }
 
+/// The promotion an order got, kept as it was at the time.
+pub struct AppliedPromotion<'a> {
+    pub id: i64,
+    pub code: &'a str,
+    pub name: &'a str,
+    pub discount_amount: Decimal,
+}
+
 pub struct NewOrder<'a> {
     pub company_id: CompanyId,
     pub branch_id: i64,
@@ -90,8 +98,7 @@ pub struct NewOrder<'a> {
     pub total_discount: Decimal,
     pub total_tax: Decimal,
     pub grand_total: Decimal,
-    /// JSON text for the `applied_promotions` column.
-    pub applied_promotions: Option<&'a str>,
+    pub applied_promotion: Option<AppliedPromotion<'a>>,
     pub notes: Option<&'a str>,
     pub fulfillment_type: FulfillmentType,
     pub fulfillment_status: Option<&'a str>,
@@ -229,7 +236,11 @@ pub async fn create(db: impl PgExecutor<'_>, o: &NewOrder<'_>) -> sqlx::Result<i
         "INSERT INTO orders (company_id, branch_id, order_no, customer_id, cashier_id, status, \
              total_amount, total_discount, total_tax, grand_total, applied_promotions, notes, \
              payment_status, fulfillment_type, fulfillment_status, shipping_address, offline_id) \
-         VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9, $10::jsonb, $11, 'unpaid', $12, $13, $14, $15::uuid) \
+         VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9, \
+             CASE WHEN $10::bigint IS NOT NULL THEN jsonb_build_object( \
+                 'id', $10::bigint, 'code', $16::text, 'name', $17::text, \
+                 'discount_amount', trim_scale($18::numeric)) END, \
+             $11, 'unpaid', $12, $13, $14, $15::uuid) \
          RETURNING id",
     )
     .bind(o.company_id)
@@ -241,12 +252,15 @@ pub async fn create(db: impl PgExecutor<'_>, o: &NewOrder<'_>) -> sqlx::Result<i
     .bind(o.total_discount)
     .bind(o.total_tax)
     .bind(o.grand_total)
-    .bind(o.applied_promotions)
+    .bind(o.applied_promotion.as_ref().map(|p| p.id))
     .bind(o.notes)
     .bind(o.fulfillment_type.as_str())
     .bind(o.fulfillment_status)
     .bind(o.shipping_address)
     .bind(o.offline_id)
+    .bind(o.applied_promotion.as_ref().map(|p| p.code))
+    .bind(o.applied_promotion.as_ref().map(|p| p.name))
+    .bind(o.applied_promotion.as_ref().map(|p| p.discount_amount))
     .fetch_one(db)
     .await
 }
