@@ -42,7 +42,7 @@ export function AuthLayout() {
         {/* Footer */}
         <div className="px-6 pb-6 text-center lg:text-left lg:px-20 xl:px-32">
           <p className="text-xs text-gray-400">
-            © 2024 Nexpos Inc. All rights reserved.
+            © {new Date().getFullYear()} Nexpos. All rights reserved.
           </p>
         </div>
       </div>
@@ -59,40 +59,13 @@ export function AuthLayout() {
             <div className="w-full h-full rounded-2xl bg-gradient-to-br from-primary/20 to-purple-500/20 flex items-center justify-center border border-white/10">
               <Icon name="bar_chart" filled size={120} className="text-primary" />
             </div>
-
-            {/* Floating Card 1 */}
-            <div className="absolute -bottom-8 -left-8 bg-white dark:bg-card-dark p-4 rounded-xl shadow-xl border border-gray-100 dark:border-border-dark flex items-center gap-4 animate-float">
-              <div className="size-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center text-green-600 dark:text-green-400">
-                <Icon name="trending_up" filled size="md" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">
-                  Total Penjualan
-                </p>
-                <p className="text-sm font-bold text-text-main dark:text-white">
-                  +124.5% Growth
-                </p>
-              </div>
-            </div>
-
-            {/* Floating Card 2 */}
-            <div className="absolute -top-6 -right-6 bg-white dark:bg-card-dark p-3 rounded-xl shadow-xl border border-gray-100 dark:border-border-dark">
-              <p className="text-[10px] font-semibold text-primary">1,240 Pelanggan</p>
-            </div>
           </div>
 
-          {/* Quote */}
+          {/* What the app does */}
           <div className="text-center max-w-md">
-            <blockquote className="text-xl font-bold text-text-main dark:text-white mb-4 leading-relaxed">
-              "Kelola bisnis Anda lebih efisien bersama kami. Platform all-in-one untuk
-              pertumbuhan yang nyata."
-            </blockquote>
-            <div className="flex items-center justify-center gap-1 text-yellow-500">
-              {[...Array(5)].map((_, i) => (
-                <Icon key={i} name="star" filled size="sm" />
-              ))}
-            </div>
-            <p className="text-sm text-gray-500 mt-2">Dipercaya oleh 10,000+ Bisnis</p>
+            <p className="text-xl font-bold text-text-main dark:text-white leading-relaxed">
+              Kasir, stok, dan laporan toko Anda di satu tempat.
+            </p>
           </div>
         </div>
       </div>
