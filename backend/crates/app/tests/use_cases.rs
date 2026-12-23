@@ -3,13 +3,16 @@
 #[path = "../../http/tests/common/mod.rs"]
 mod common;
 
+use std::time::Duration;
+
 use nexpos_app::{
     Actor,
     orders::{self, Item, NewOrder, NewPayment},
     purchase_orders::{self, NewPurchaseOrder, ReceivedItem},
+    stock_opnames::{self, Count, NewOpname},
 };
-use nexpos_db::{auth, orders as orders_db, stock};
-use nexpos_domain::status::{FulfillmentType, OrderStatus, PurchaseOrderStatus};
+use nexpos_db::{auth, orders as orders_db, stock, stock_opnames as opnames_db};
+use nexpos_domain::status::{FulfillmentType, OpnameStatus, OrderStatus, PurchaseOrderStatus};
 use rust_decimal::Decimal;
 use sqlx::PgPool;
 
@@ -179,6 +182,74 @@ async fn purchase_scenario(db: PgPool) {
     ));
 }
 
+/// Someone completes a count while someone else is still changing it: whoever
+/// comes second must see that it's over.
+async fn opname_race_scenario(db: PgPool) {
+    let shop = shop(&db, "A").await;
+    let company = shop.actor.company_id;
+    let id = stock_opnames::create(
+        &db,
+        shop.actor,
+        &NewOpname {
+            branch_id: shop.actor.branch_id,
+            notes: None,
+            category_id: None,
+        },
+    )
+    .await
+    .unwrap();
+    let item_id = opnames_db::items_of(&db, id).await.unwrap()[0].id;
+    let count = |counted| Count {
+        item_id,
+        counted,
+        notes: None,
+    };
+    stock_opnames::count_item(&db, shop.actor, id, count(8))
+        .await
+        .unwrap();
+
+    // Completing has the row locked and isn't committed yet.
+    let mut completing = db.begin().await.unwrap();
+    let mut opname = opnames_db::lock(&mut *completing, company, id)
+        .await
+        .unwrap()
+        .unwrap();
+    opname.status = OpnameStatus::Completed;
+    opnames_db::update(&mut *completing, &opname).await.unwrap();
+
+    let (cancel_db, count_db, bulk_db) = (db.clone(), db.clone(), db.clone());
+    let (one, many) = (count(1), vec![count(2)]);
+    let cancel = tokio::spawn(async move { stock_opnames::cancel(&cancel_db, company, id).await });
+    let one =
+        tokio::spawn(
+            async move { stock_opnames::count_item(&count_db, shop.actor, id, one).await },
+        );
+    let many =
+        tokio::spawn(
+            async move { stock_opnames::count_items(&bulk_db, shop.actor, id, many).await },
+        );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    completing.commit().await.unwrap();
+
+    let cancelled = cancel.await.unwrap();
+    assert!(
+        matches!(cancelled, Err(stock_opnames::Error::NotCancellable)),
+        "{cancelled:?}"
+    );
+    let counted = one.await.unwrap();
+    assert!(
+        matches!(counted, Err(stock_opnames::Error::NotEditable)),
+        "{counted:?}"
+    );
+    let counted = many.await.unwrap();
+    assert!(
+        matches!(counted, Err(stock_opnames::Error::NotEditable)),
+        "{counted:?}"
+    );
+    let item = opnames_db::item(&db, id, item_id).await.unwrap().unwrap();
+    assert_eq!(item.counted_stock, Some(8));
+}
+
 #[tokio::test]
 async fn selling_and_voiding_move_stock_once() {
     common::with_database("nexpos_app_orders_it", orders_scenario).await;
@@ -187,4 +258,9 @@ async fn selling_and_voiding_move_stock_once() {
 #[tokio::test]
 async fn receiving_in_parts_adds_stock_until_complete() {
     common::with_database("nexpos_app_purchases_it", purchase_scenario).await;
+}
+
+#[tokio::test]
+async fn a_completed_count_cannot_be_changed_by_a_request_already_running() {
+    common::with_database("nexpos_app_opname_it", opname_race_scenario).await;
 }

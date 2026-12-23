@@ -80,8 +80,10 @@ pub async fn create(db: &PgPool, actor: Actor, new: &NewOpname<'_>) -> Result<i6
     Ok(id)
 }
 
-async fn find(conn: &mut PgConnection, company_id: CompanyId, id: i64) -> Result<StockOpname> {
-    db::get(conn, company_id, id).await?.ok_or(Error::NotFound)
+/// Locks the opname, so that what is checked about it still holds when the
+/// transaction commits: a count can't change, or be cancelled, once it's completed.
+async fn lock(conn: &mut PgConnection, company_id: CompanyId, id: i64) -> Result<StockOpname> {
+    db::lock(conn, company_id, id).await?.ok_or(Error::NotFound)
 }
 
 async fn save_count(
@@ -109,7 +111,7 @@ pub async fn count_item(
     count: Count,
 ) -> Result<StockOpnameItem> {
     let mut tx = db.begin().await?;
-    let opname = find(&mut tx, actor.company_id, id).await?;
+    let opname = lock(&mut tx, actor.company_id, id).await?;
     if opname.status != OpnameStatus::InProgress {
         return Err(Error::NotEditable);
     }
@@ -124,7 +126,7 @@ pub async fn count_item(
 /// Enters many counts, all or none.
 pub async fn count_items(db: &PgPool, actor: Actor, id: i64, counts: Vec<Count>) -> Result<()> {
     let mut tx = db.begin().await?;
-    let opname = find(&mut tx, actor.company_id, id).await?;
+    let opname = lock(&mut tx, actor.company_id, id).await?;
     if opname.status != OpnameStatus::InProgress {
         return Err(Error::NotEditable);
     }
@@ -144,9 +146,7 @@ pub async fn count_items(db: &PgPool, actor: Actor, id: i64, counts: Vec<Count>)
 /// completion must not be lost.
 pub async fn complete(db: &PgPool, actor: Actor, id: i64, notes: Option<String>) -> Result<()> {
     let mut tx = db.begin().await?;
-    let mut opname = db::lock(&mut *tx, actor.company_id, id)
-        .await?
-        .ok_or(Error::NotFound)?;
+    let mut opname = lock(&mut tx, actor.company_id, id).await?;
     if opname.status != OpnameStatus::InProgress {
         return Err(Error::NotInProgress);
     }
@@ -205,7 +205,7 @@ pub async fn complete(db: &PgPool, actor: Actor, id: i64, notes: Option<String>)
 
 pub async fn cancel(db: &PgPool, company_id: CompanyId, id: i64) -> Result<()> {
     let mut tx = db.begin().await?;
-    let mut opname = find(&mut tx, company_id, id).await?;
+    let mut opname = lock(&mut tx, company_id, id).await?;
     if opname.status != OpnameStatus::InProgress {
         return Err(Error::NotCancellable);
     }
