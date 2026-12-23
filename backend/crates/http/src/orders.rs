@@ -26,6 +26,9 @@ use nexpos_db::{
     stock::{self, NewMovement},
 };
 use nexpos_domain::pricing::{self, PriceRules, PromoTerms};
+use nexpos_domain::status::{
+    FulfillmentType, MovementKind, OrderStatus, PaymentState, PaymentStatus,
+};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -239,7 +242,7 @@ struct PaymentResponse {
     #[serde(serialize_with = "crate::money::serialize")]
     amount: Decimal,
     reference_no: Option<String>,
-    status: String,
+    status: &'static str,
     #[serde(serialize_with = "crate::money::serialize")]
     refunded_amount: Decimal,
     #[serde(
@@ -260,7 +263,7 @@ impl From<Payment> for PaymentResponse {
             method: p.method,
             amount: p.amount,
             reference_no: p.reference_no,
-            status: p.status,
+            status: p.status.as_str(),
             refunded_amount: p.refunded_amount,
             refunded_at: p.refunded_at,
             refund_reason: p.refund_reason,
@@ -288,7 +291,7 @@ struct OrderResponse {
     cashier_id: i64,
     #[serde(skip_serializing_if = "String::is_empty")]
     cashier_name: String,
-    status: String,
+    status: &'static str,
     #[serde(serialize_with = "crate::money::serialize")]
     total_amount: Decimal,
     #[serde(serialize_with = "crate::money::serialize")]
@@ -300,8 +303,8 @@ struct OrderResponse {
     notes: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     applied_promotion: Option<AppliedPromotion>,
-    payment_status: String,
-    fulfillment_type: String,
+    payment_status: &'static str,
+    fulfillment_type: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     fulfillment_status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -403,7 +406,7 @@ async fn responses(
             let payments = payments.remove(&o.id).unwrap_or_default();
             let mut paid_amount = Decimal::ZERO;
             let mut refunded_total = Decimal::ZERO;
-            for p in payments.iter().filter(|p| p.status != "failed") {
+            for p in payments.iter().filter(|p| p.status != PaymentState::Failed) {
                 paid_amount += p.amount - p.refunded_amount;
                 refunded_total += p.refunded_amount;
             }
@@ -425,14 +428,14 @@ async fn responses(
                 order_no: o.order_no,
                 customer_id: o.customer_id,
                 cashier_id: o.cashier_id,
-                status: o.status,
+                status: o.status.as_str(),
                 total_amount: o.total_amount,
                 total_discount: o.total_discount,
                 total_tax: o.total_tax,
                 grand_total: o.grand_total,
                 notes: o.notes,
-                payment_status: o.payment_status,
-                fulfillment_type: o.fulfillment_type,
+                payment_status: o.payment_status.as_str(),
+                fulfillment_type: o.fulfillment_type.as_str(),
                 fulfillment_status: o.fulfillment_status,
                 shipping_address: o.shipping_address,
                 confirmed_at: o.confirmed_at,
@@ -615,7 +618,7 @@ fn applied_response(promo: &Promotion, discount: Decimal) -> AppliedPromotion {
 async fn move_stock(
     conn: &mut PgConnection,
     order: &Order,
-    kind: &str,
+    kind: MovementKind,
     reference_type: &str,
 ) -> sqlx::Result<()> {
     let mut items = db::items_of(&mut *conn, order.id).await?;
@@ -628,7 +631,7 @@ async fn move_stock(
         let current = stock::lock(conn, variant_id, order.branch_id).await?;
         let before = i64::from(current.quantity);
         let quantity = i64::from(item.quantity);
-        let mut after = if kind == "OUT" {
+        let mut after = if kind == MovementKind::Out {
             before - quantity
         } else {
             before + quantity
@@ -670,8 +673,8 @@ async fn move_stock(
 
 fn apply_paid(order: &mut Order, total_paid: Decimal) {
     let status = pricing::payment_status(total_paid, order.grand_total);
-    order.payment_status = status.to_owned();
-    if status == "paid" {
+    order.payment_status = status;
+    if status == PaymentStatus::Paid {
         order.paid_at.get_or_insert_with(Utc::now);
     } else {
         order.paid_at = None;
@@ -701,20 +704,20 @@ async fn process_payments(
     apply_paid(order, db::total_paid(&mut *conn, order.id).await?);
 
     let auto_complete = settings.auto_complete_counter_orders
-        && order.fulfillment_type == "counter"
-        && order.payment_status == "paid"
-        && (order.status == "draft" || order.status == "confirmed");
+        && order.fulfillment_type == FulfillmentType::Counter
+        && order.payment_status == PaymentStatus::Paid
+        && (order.status == OrderStatus::Draft || order.status == OrderStatus::Confirmed);
     if auto_complete {
-        if order.status == "draft" {
+        if order.status == OrderStatus::Draft {
             order.confirmed_at = Some(now);
         }
-        order.status = "completed".to_owned();
+        order.status = OrderStatus::Completed;
         order.completed_at = Some(now);
         order.paid_at = Some(now);
     }
     db::update(&mut *conn, order).await?;
     if auto_complete {
-        move_stock(conn, order, "OUT", "order").await?;
+        move_stock(conn, order, MovementKind::Out, "order").await?;
     }
     Ok(())
 }
@@ -871,8 +874,10 @@ async fn create(
         .fulfillment_type
         .as_deref()
         .filter(|k| !k.is_empty())
-        .unwrap_or("counter");
-    let delivery = fulfillment_type == "delivery";
+        .unwrap_or("counter")
+        .parse::<FulfillmentType>()
+        .map_err(|e| AppError::Internal(e.into()))?;
+    let delivery = fulfillment_type == FulfillmentType::Delivery;
     if delivery && settings.require_customer_for_delivery && req.customer_id.is_none() {
         return Err(AppError::bad_request(
             "Customer is required for delivery orders",
@@ -987,7 +992,7 @@ async fn update(
     let mut order = db::lock(&mut *tx, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if order.status != "draft" {
+    if order.status != OrderStatus::Draft {
         return Err(AppError::bad_request("Only draft orders can be updated"));
     }
     if let Some(customer) = req.customer_id {
@@ -1000,7 +1005,7 @@ async fn update(
         order.customer_id = Some(customer);
     }
     if let Some(kind) = req.fulfillment_type {
-        order.fulfillment_type = kind;
+        order.fulfillment_type = kind.parse().map_err(anyhow::Error::new)?;
     }
     if req.shipping_address.is_some() {
         order.shipping_address = req.shipping_address;
@@ -1044,10 +1049,10 @@ async fn confirm(
     let mut order = db::lock(&mut *tx, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if order.status != "draft" {
+    if order.status != OrderStatus::Draft {
         return Err(AppError::bad_request("Only draft orders can be confirmed"));
     }
-    order.status = "confirmed".to_owned();
+    order.status = OrderStatus::Confirmed;
     order.confirmed_at = Some(Utc::now());
     db::update(&mut *tx, &order).await?;
     tx.commit().await?;
@@ -1076,7 +1081,7 @@ async fn add_payment(
     let mut order = db::lock(&mut *tx, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if order.status != "draft" && order.status != "confirmed" {
+    if order.status != OrderStatus::Draft && order.status != OrderStatus::Confirmed {
         return Err(AppError::bad_request("Cannot add payment to this order"));
     }
     let settings = settings_of(&mut *tx, user.company_id).await?;
@@ -1104,24 +1109,24 @@ async fn complete(
     let mut order = db::lock(&mut *tx, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if order.status != "confirmed" {
+    if order.status != OrderStatus::Confirmed {
         return Err(AppError::bad_request(
             "Only confirmed orders can be completed",
         ));
     }
-    if order.payment_status != "paid" {
+    if order.payment_status != PaymentStatus::Paid {
         return Err(AppError::bad_request(
             "Order must be fully paid before completion",
         ));
     }
-    if order.fulfillment_type == "delivery" && req.fulfillment_status.is_some() {
+    if order.fulfillment_type == FulfillmentType::Delivery && req.fulfillment_status.is_some() {
         order.fulfillment_status = req.fulfillment_status;
     }
-    order.status = "completed".to_owned();
+    order.status = OrderStatus::Completed;
     order.completed_at = Some(Utc::now());
     db::update(&mut *tx, &order).await?;
     // Stock moves in the same transaction: either both happen or neither.
-    move_stock(&mut tx, &order, "OUT", "order").await?;
+    move_stock(&mut tx, &order, MovementKind::Out, "order").await?;
     tx.commit().await?;
 
     let response = load(&state.db, user.company_id, id).await?;
@@ -1148,15 +1153,15 @@ async fn cancel(
     let mut order = db::lock(&mut *tx, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if order.status != "draft" && order.status != "confirmed" {
+    if order.status != OrderStatus::Draft && order.status != OrderStatus::Confirmed {
         return Err(AppError::bad_request("Cannot cancel this order"));
     }
-    if order.payment_status == "paid" {
+    if order.payment_status == PaymentStatus::Paid {
         return Err(AppError::bad_request(
             "Cannot cancel a fully paid order. Use void with refund instead.",
         ));
     }
-    order.status = "cancelled".to_owned();
+    order.status = OrderStatus::Cancelled;
     order.cancelled_at = Some(Utc::now());
     order.cancel_reason = Some(reason.to_owned());
     db::update(&mut *tx, &order).await?;
@@ -1182,20 +1187,21 @@ async fn void(
     let mut order = db::lock(&mut *tx, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if order.status != "confirmed" && order.status != "completed" {
+    if order.status != OrderStatus::Confirmed && order.status != OrderStatus::Completed {
         return Err(AppError::bad_request("Cannot void this order"));
     }
-    let was_completed = order.status == "completed";
-    order.status = "voided".to_owned();
+    let was_completed = order.status == OrderStatus::Completed;
+    order.status = OrderStatus::Voided;
     order.voided_at = Some(Utc::now());
     order.void_reason = Some(reason.to_owned());
-    if order.payment_status == "paid" || order.payment_status == "partial" {
-        order.payment_status = "refunded".to_owned();
+    if order.payment_status == PaymentStatus::Paid || order.payment_status == PaymentStatus::Partial
+    {
+        order.payment_status = PaymentStatus::Refunded;
     }
     db::update(&mut *tx, &order).await?;
     // Stock was only deducted if the order was completed.
     if was_completed {
-        move_stock(&mut tx, &order, "IN", "order_void").await?;
+        move_stock(&mut tx, &order, MovementKind::In, "order_void").await?;
     }
     tx.commit().await?;
 
@@ -1239,11 +1245,10 @@ async fn refund(
     payment.refunded_at = Some(Utc::now());
     payment.refund_reason = Some(reason.to_owned());
     payment.status = if payment.refunded_amount >= payment.amount {
-        "refunded"
+        PaymentState::Refunded
     } else {
-        "partially_refunded"
-    }
-    .to_owned();
+        PaymentState::PartiallyRefunded
+    };
     db::update_payment(&mut *tx, &payment).await?;
     tx.commit().await?;
 

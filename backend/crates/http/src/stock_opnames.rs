@@ -13,6 +13,7 @@ use nexpos_db::{
     stock::{self, NewMovement},
     stock_opnames::{self as db, StockOpname, StockOpnameItem},
 };
+use nexpos_domain::status::{MovementKind, OpnameStatus};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -117,7 +118,7 @@ struct OpnameResponse {
     id: i64,
     branch_id: i64,
     opname_number: String,
-    status: String,
+    status: &'static str,
     notes: Option<String>,
     total_items: i64,
     counted_items: i64,
@@ -145,7 +146,7 @@ fn response(o: StockOpname, stats: (i64, i64), items: Option<Vec<ItemResponse>>)
         id: o.id,
         branch_id: o.branch_id,
         opname_number: o.opname_number,
-        status: o.status,
+        status: o.status.as_str(),
         notes: o.notes,
         total_items: stats.0,
         counted_items: stats.1,
@@ -302,7 +303,7 @@ async fn update_item(
     let opname = db::get(&state.db, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if opname.status != "in_progress" {
+    if opname.status != OpnameStatus::InProgress {
         return Err(not_editable());
     }
     let mut item = db::item(&state.db, id, item_id)
@@ -340,7 +341,7 @@ async fn bulk_update_items(
     let opname = db::get(&state.db, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if opname.status != "in_progress" {
+    if opname.status != OpnameStatus::InProgress {
         return Err(not_editable());
     }
     let now = Utc::now();
@@ -376,7 +377,7 @@ async fn complete(
     let mut opname = db::lock(&mut *tx, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if opname.status != "in_progress" {
+    if opname.status != OpnameStatus::InProgress {
         return Err(AppError::bad_request("Stock opname is not in progress"));
     }
 
@@ -395,7 +396,7 @@ async fn complete(
                 &NewMovement {
                     variant_id: item.product_variant_id,
                     branch_id: opname.branch_id,
-                    kind: "ADJUST",
+                    kind: MovementKind::Adjust,
                     quantity: (i64::from(counted) - i64::from(current)).abs(),
                     stock_before: i64::from(current),
                     stock_after: i64::from(counted),
@@ -419,7 +420,7 @@ async fn complete(
         variance_value += item.variance_value;
     }
 
-    opname.status = "completed".to_owned();
+    opname.status = OpnameStatus::Completed;
     opname.completed_by = Some(user.user_id);
     opname.completed_at = Some(Utc::now());
     opname.total_variance_qty = variance_qty;
@@ -447,12 +448,12 @@ async fn cancel(
     let mut opname = db::get(&state.db, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if opname.status != "in_progress" {
+    if opname.status != OpnameStatus::InProgress {
         return Err(AppError::bad_request(
             "Only in-progress opnames can be cancelled",
         ));
     }
-    opname.status = "cancelled".to_owned();
+    opname.status = OpnameStatus::Cancelled;
     opname.cancelled_at = Some(Utc::now());
     db::update(&state.db, &opname).await?;
 

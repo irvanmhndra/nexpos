@@ -12,3 +12,4 @@ hex.workspace = true
 rand.workspace = true
 rust_decimal.workspace = true
 sha2.workspace = true
+thiserror.workspace = true

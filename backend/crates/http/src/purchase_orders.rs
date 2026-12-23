@@ -21,6 +21,7 @@ use nexpos_db::{
     stock::{self, NewMovement},
     suppliers,
 };
+use nexpos_domain::status::{MovementKind, PurchaseOrderStatus};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -106,7 +107,7 @@ struct PurchaseOrderResponse {
     branch_id: i64,
     supplier_id: i64,
     po_number: String,
-    status: String,
+    status: &'static str,
     notes: Option<String>,
     #[serde(serialize_with = "crate::money::serialize")]
     total_amount: Decimal,
@@ -130,7 +131,7 @@ fn response(po: PurchaseOrder, items: Option<Vec<ItemResponse>>) -> PurchaseOrde
         branch_id: po.branch_id,
         supplier_id: po.supplier_id,
         po_number: po.po_number,
-        status: po.status,
+        status: po.status.as_str(),
         notes: po.notes,
         total_amount: po.total_amount,
         ordered_at: po.ordered_at,
@@ -327,7 +328,7 @@ async fn receive(
     let mut po = db::lock(&mut *tx, user.company_id, id)
         .await?
         .ok_or_else(not_found)?;
-    if po.status == "cancelled" || po.status == "received" {
+    if po.status == PurchaseOrderStatus::Cancelled || po.status == PurchaseOrderStatus::Received {
         return Err(AppError::bad_request(
             "Purchase order cannot be received in its current status",
         ));
@@ -356,7 +357,7 @@ async fn receive(
                 &NewMovement {
                     variant_id,
                     branch_id: po.branch_id,
-                    kind: "IN",
+                    kind: MovementKind::In,
                     quantity: received,
                     stock_before: before,
                     stock_after: after,
@@ -383,10 +384,10 @@ async fn receive(
     }
 
     if items.iter().all(|i| i.received_quantity >= i.quantity) {
-        po.status = "received".to_owned();
+        po.status = PurchaseOrderStatus::Received;
         po.received_at = Some(Utc::now());
     } else if items.iter().any(|i| i.received_quantity > 0) {
-        po.status = "partial".to_owned();
+        po.status = PurchaseOrderStatus::Partial;
     }
     db::set_status(&mut *tx, &po).await?;
     tx.commit().await?;

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
+use nexpos_domain::status::OpnameStatus;
 use rust_decimal::Decimal;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
@@ -14,7 +15,8 @@ pub struct StockOpname {
     pub company_id: CompanyId,
     pub branch_id: i64,
     pub opname_number: String,
-    pub status: String,
+    #[sqlx(try_from = "String")]
+    pub status: OpnameStatus,
     pub notes: Option<String>,
     pub total_variance_qty: i32,
     pub total_variance_value: Decimal,
@@ -155,7 +157,7 @@ pub async fn update(db: impl PgExecutor<'_>, o: &StockOpname) -> sqlx::Result<()
              completed_by = $5, completed_at = $6, cancelled_at = $7, updated_at = NOW() \
          WHERE id = $8 AND company_id = $9",
     )
-    .bind(&o.status)
+    .bind(o.status.as_str())
     .bind(&o.notes)
     .bind(o.total_variance_qty)
     .bind(o.total_variance_value)

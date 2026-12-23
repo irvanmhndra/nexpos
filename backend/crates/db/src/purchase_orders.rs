@@ -1,6 +1,7 @@
 //! `purchase_orders` and `purchase_order_items`, like the Go repository.
 
 use chrono::{DateTime, Utc};
+use nexpos_domain::status::PurchaseOrderStatus;
 use rust_decimal::Decimal;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
@@ -13,7 +14,8 @@ pub struct PurchaseOrder {
     pub branch_id: i64,
     pub supplier_id: i64,
     pub po_number: String,
-    pub status: String,
+    #[sqlx(try_from = "String")]
+    pub status: PurchaseOrderStatus,
     pub notes: Option<String>,
     pub total_amount: Decimal,
     pub ordered_at: Option<DateTime<Utc>>,
@@ -202,7 +204,7 @@ pub async fn set_status(db: impl PgExecutor<'_>, po: &PurchaseOrder) -> sqlx::Re
         "UPDATE purchase_orders SET status = $1, received_at = $2, updated_at = NOW() \
          WHERE id = $3 AND company_id = $4",
     )
-    .bind(&po.status)
+    .bind(po.status.as_str())
     .bind(po.received_at)
     .bind(po.id)
     .bind(po.company_id)

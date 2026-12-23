@@ -2,6 +2,7 @@
 //! quantity locks its row first, then records a movement.
 
 use chrono::{DateTime, Utc};
+use nexpos_domain::status::MovementKind;
 use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 
@@ -16,7 +17,7 @@ pub struct StockLevel {
 pub struct NewMovement<'a> {
     pub variant_id: i64,
     pub branch_id: i64,
-    pub kind: &'a str,
+    pub kind: MovementKind,
     pub quantity: i64,
     pub stock_before: i64,
     pub stock_after: i64,
@@ -112,7 +113,7 @@ pub async fn record_movement(db: impl PgExecutor<'_>, m: &NewMovement<'_>) -> sq
     )
     .bind(m.variant_id)
     .bind(m.branch_id)
-    .bind(m.kind)
+    .bind(m.kind.as_str())
     .bind(m.quantity)
     .bind(m.stock_before)
     .bind(m.stock_after)

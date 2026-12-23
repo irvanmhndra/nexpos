@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
+use nexpos_domain::status::{FulfillmentType, OrderStatus, PaymentState, PaymentStatus};
 use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder, types::Json};
@@ -18,15 +19,18 @@ pub struct Order {
     pub order_no: String,
     pub customer_id: Option<i64>,
     pub cashier_id: i64,
-    pub status: String,
+    #[sqlx(try_from = "String")]
+    pub status: OrderStatus,
     pub total_amount: Decimal,
     pub total_discount: Decimal,
     pub total_tax: Decimal,
     pub grand_total: Decimal,
     pub applied_promotions: Option<Json<Value>>,
     pub notes: Option<String>,
-    pub payment_status: String,
-    pub fulfillment_type: String,
+    #[sqlx(try_from = "String")]
+    pub payment_status: PaymentStatus,
+    #[sqlx(try_from = "String")]
+    pub fulfillment_type: FulfillmentType,
     pub fulfillment_status: Option<String>,
     pub shipping_address: Option<String>,
     pub confirmed_at: Option<DateTime<Utc>>,
@@ -68,7 +72,8 @@ pub struct Payment {
     pub method: String,
     pub amount: Decimal,
     pub reference_no: Option<String>,
-    pub status: String,
+    #[sqlx(try_from = "String")]
+    pub status: PaymentState,
     pub refunded_amount: Decimal,
     pub refunded_at: Option<DateTime<Utc>>,
     pub refund_reason: Option<String>,
@@ -88,7 +93,7 @@ pub struct NewOrder<'a> {
     /// JSON text for the `applied_promotions` column.
     pub applied_promotions: Option<&'a str>,
     pub notes: Option<&'a str>,
-    pub fulfillment_type: &'a str,
+    pub fulfillment_type: FulfillmentType,
     pub fulfillment_status: Option<&'a str>,
     pub shipping_address: Option<&'a str>,
     /// Canonical UUID text.
@@ -238,7 +243,7 @@ pub async fn create(db: impl PgExecutor<'_>, o: &NewOrder<'_>) -> sqlx::Result<i
     .bind(o.grand_total)
     .bind(o.applied_promotions)
     .bind(o.notes)
-    .bind(o.fulfillment_type)
+    .bind(o.fulfillment_type.as_str())
     .bind(o.fulfillment_status)
     .bind(o.shipping_address)
     .bind(o.offline_id)
@@ -257,14 +262,14 @@ pub async fn update(db: impl PgExecutor<'_>, o: &Order) -> sqlx::Result<()> {
          WHERE id = $20 AND company_id = $21",
     )
     .bind(o.customer_id)
-    .bind(&o.status)
+    .bind(o.status.as_str())
     .bind(o.total_amount)
     .bind(o.total_discount)
     .bind(o.total_tax)
     .bind(o.grand_total)
     .bind(&o.notes)
-    .bind(&o.payment_status)
-    .bind(&o.fulfillment_type)
+    .bind(o.payment_status.as_str())
+    .bind(o.fulfillment_type.as_str())
     .bind(&o.fulfillment_status)
     .bind(&o.shipping_address)
     .bind(o.confirmed_at)
@@ -447,7 +452,7 @@ pub async fn update_payment(db: impl PgExecutor<'_>, p: &Payment) -> sqlx::Resul
         "UPDATE payments SET status = $1, refunded_amount = $2, refunded_at = $3, refund_reason = $4 \
          WHERE id = $5",
     )
-    .bind(&p.status)
+    .bind(p.status.as_str())
     .bind(p.refunded_amount)
     .bind(p.refunded_at)
     .bind(&p.refund_reason)

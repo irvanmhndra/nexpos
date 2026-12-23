@@ -5,6 +5,8 @@
 use chrono::{DateTime, Utc};
 use rust_decimal::{Decimal, RoundingStrategy};
 
+use crate::status::PaymentStatus;
+
 const MONEY_SCALE: u32 = 2;
 const DIVISION_PRECISION: u32 = 16;
 
@@ -129,13 +131,13 @@ pub fn promotion_discount(terms: &PromoTerms<'_>, subtotal: Decimal) -> Option<D
 }
 
 /// An order's payment status after `total_paid`.
-pub fn payment_status(total_paid: Decimal, grand_total: Decimal) -> &'static str {
+pub fn payment_status(total_paid: Decimal, grand_total: Decimal) -> PaymentStatus {
     if total_paid <= Decimal::ZERO {
-        "unpaid"
+        PaymentStatus::Unpaid
     } else if total_paid >= grand_total {
-        "paid"
+        PaymentStatus::Paid
     } else {
-        "partial"
+        PaymentStatus::Partial
     }
 }
 
@@ -264,9 +266,9 @@ mod tests {
 
     #[test]
     fn payment_statuses() {
-        assert_eq!(payment_status(d("0"), d("10")), "unpaid");
-        assert_eq!(payment_status(d("5"), d("10")), "partial");
-        assert_eq!(payment_status(d("10"), d("10")), "paid");
-        assert_eq!(payment_status(d("11"), d("10")), "paid");
+        assert_eq!(payment_status(d("0"), d("10")), PaymentStatus::Unpaid);
+        assert_eq!(payment_status(d("5"), d("10")), PaymentStatus::Partial);
+        assert_eq!(payment_status(d("10"), d("10")), PaymentStatus::Paid);
+        assert_eq!(payment_status(d("11"), d("10")), PaymentStatus::Paid);
     }
 }
