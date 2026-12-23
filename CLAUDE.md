@@ -23,6 +23,7 @@ There is no seed command: register a company in the app.
 
 - **Migrations live in `backend-go/migrations`**, also new ones. The rest of `backend-go/` is retired: it is a test suite, not a place for features.
 - Answers must stay as Go gave them: `crates/http/src/{envelope,error,money,time}.rs`. Don't tidy a format or message that looks odd.
+- Every route names the permission it takes (`Can<P>` in `crates/http/src/access.rs`). A new permission needs a migration that grants it to the existing roles, the same rows in `backend-go/tests/testutil/db.go`, and an entry in `frontend/src/utils/permissions.ts`.
 - Sessions run in `DB_TIMEZONE`, because the SQL depends on it. sqlx alone would use UTC.
 - The mock API (msw) can be on in development. Turn it off to see the real one.
 - UI copy is Indonesian.
