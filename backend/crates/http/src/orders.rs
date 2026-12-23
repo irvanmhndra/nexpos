@@ -271,7 +271,7 @@ async fn add_payment(
     v.finish()?;
 
     let payments = payments(req.payments.as_deref().unwrap_or_default());
-    orders::add_payments(&state.db, user.company_id, id, &payments).await?;
+    orders::add_payments(&state.db, (&user).into(), id, &payments).await?;
     Ok(success(
         StatusCode::OK,
         "Payment added successfully",
@@ -321,8 +321,8 @@ async fn void(
     RawId(id): RawId,
     JsonBody(req): JsonBody<ReasonRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
-    let id = parse_id(&id, "order")?;
-    orders::void(&state.db, user.company_id, id, check_reason(&req)?).await?;
+    let id = find(&state, &user, &id).await?;
+    orders::void(&state.db, (&user).into(), id, check_reason(&req)?).await?;
     Ok(success(
         StatusCode::OK,
         "Order voided successfully",
@@ -348,7 +348,7 @@ async fn refund(
         .field("refund_reason", refund.reason, &[Rule::Required])
         .finish()?;
 
-    orders::refund(&state.db, user.company_id, id, &refund).await?;
+    orders::refund(&state.db, (&user).into(), id, &refund).await?;
     Ok(success(
         StatusCode::OK,
         "Payment refunded successfully",

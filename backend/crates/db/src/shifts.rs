@@ -52,6 +52,58 @@ pub async fn get(
     .await
 }
 
+/// Locks the shift until the transaction ends.
+pub async fn lock(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    id: i64,
+) -> sqlx::Result<Option<Shift>> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM shifts WHERE id = $1 AND company_id = $2 FOR NO KEY UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(db)
+    .await
+}
+
+pub struct OpenShift {
+    pub id: i64,
+    pub cashier_id: i64,
+}
+
+/// The shifts open at a branch, newest first, kept open until the transaction ends.
+pub async fn share_open(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    branch_id: i64,
+) -> sqlx::Result<Vec<OpenShift>> {
+    sqlx::query_as!(
+        OpenShift,
+        "SELECT id, cashier_id FROM shifts \
+         WHERE company_id = $1 AND branch_id = $2 AND status = 'open' \
+         ORDER BY opened_at DESC, id DESC FOR SHARE",
+        company_id.0,
+        branch_id
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// Cash paid into the shift's drawer less the cash given back from it, whenever
+/// its sale was.
+pub async fn cash(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<Decimal> {
+    sqlx::query_scalar!(
+        "SELECT COALESCE(SUM(amount) FILTER (WHERE shift_id = $1), 0) \
+              - COALESCE(SUM(refunded_amount) FILTER (WHERE refund_shift_id = $1), 0) AS \"cash!\" \
+         FROM payments \
+         WHERE (shift_id = $1 OR refund_shift_id = $1) AND method = 'cash' AND status != 'failed'",
+        id
+    )
+    .fetch_one(db)
+    .await
+}
+
 pub async fn open_shift(
     db: impl PgExecutor<'_>,
     company_id: CompanyId,

@@ -9,39 +9,8 @@ use axum::{
     http::{Method, StatusCode},
 };
 use serde_json::{Value, json};
-use shop::{call, first_branch, new_shop, sale, stocked_product};
+use shop::{PASSWORD, call, first_branch, hire, new_shop, role, sale, sign_in, stocked_product};
 use sqlx::PgPool;
-
-const PASSWORD: &str = "staff-password";
-
-async fn role(app: &Router, token: &str, code: &str) -> i64 {
-    let (status, body) = call(app, Method::GET, "/api/v1/roles", token, Value::Null).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let roles = body["data"].as_array().unwrap();
-    roles.iter().find(|r| r["code"] == code).unwrap()["id"]
-        .as_i64()
-        .unwrap()
-}
-
-/// Adds a user through the API. Returns their id.
-async fn hire(app: &Router, token: &str, email: &str, code: &str) -> i64 {
-    let role = role(app, token, code).await;
-    let user = json!({"name": "Karyawan", "email": email, "password": PASSWORD, "role_id": role});
-    let (status, body) = call(app, Method::POST, "/api/v1/users", token, user).await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(
-        body["data"]["role_id"], role,
-        "the role sent is the role given"
-    );
-    body["data"]["id"].as_i64().unwrap()
-}
-
-async fn sign_in(app: &Router, email: &str) -> String {
-    let login = json!({"email": email, "password": PASSWORD});
-    let (status, body) = call(app, Method::POST, "/api/v1/auth/login", "", login).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    body["data"]["access_token"].as_str().unwrap().to_owned()
-}
 
 async fn status_of(app: &Router, token: &str, method: Method, path: &str) -> StatusCode {
     call(app, method, path, token, json!({})).await.0

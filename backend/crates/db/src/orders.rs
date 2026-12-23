@@ -80,6 +80,9 @@ pub struct Payment {
     pub refunded_at: Option<DateTime<Utc>>,
     pub refund_reason: Option<String>,
     pub paid_at: DateTime<Utc>,
+    /// The shifts whose drawers it went into and was given back from.
+    pub shift_id: Option<i64>,
+    pub refund_shift_id: Option<i64>,
 }
 
 /// The promotion an order got, kept as it was at the time.
@@ -150,7 +153,7 @@ const ITEM_COLUMNS: &str = "id, order_id, product_id, product_variant_id, sku, p
      variant_attributes, unit_price, unit_cost, quantity, discount_amount, tax_amount, subtotal, cogs_amount";
 
 const PAYMENT_COLUMNS: &str = "id, order_id, method, amount, change_amount, reference_no, status, refunded_amount, \
-     refunded_at, refund_reason, paid_at";
+     refunded_at, refund_reason, paid_at, shift_id, refund_shift_id";
 
 pub async fn get(
     db: impl PgExecutor<'_>,
@@ -444,36 +447,36 @@ pub struct NewPayment<'a> {
     pub change_amount: Decimal,
     pub reference_no: Option<&'a str>,
     pub paid_at: DateTime<Utc>,
+    pub shift_id: Option<i64>,
 }
 
 pub async fn create_payment(db: impl PgExecutor<'_>, p: &NewPayment<'_>) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO payments (order_id, method, amount, change_amount, reference_no, status, paid_at) \
-         VALUES ($1, $2, $3, $4, $5, 'completed', $6)",
+        "INSERT INTO payments (order_id, method, amount, change_amount, reference_no, status, paid_at, shift_id) \
+         VALUES ($1, $2, $3, $4, $5, 'completed', $6, $7)",
         p.order_id,
         p.method,
         p.amount,
         p.change_amount,
         p.reference_no,
-        p.paid_at
+        p.paid_at,
+        p.shift_id
     )
     .execute(db)
     .await?;
     Ok(())
 }
 
-/// Gives back what is left of every payment of an order.
-pub async fn refund_all(db: impl PgExecutor<'_>, order_id: i64, reason: &str) -> sqlx::Result<()> {
-    sqlx::query!(
-        "UPDATE payments SET status = 'refunded', refunded_amount = amount, refunded_at = NOW(), \
-             refund_reason = $2 \
-         WHERE order_id = $1 AND status != 'failed' AND refunded_amount < amount",
-        order_id,
-        reason
-    )
-    .execute(db)
-    .await?;
-    Ok(())
+/// The payments of an order with something left to give back, locked in id order.
+pub async fn lock_refundable(db: impl PgExecutor<'_>, order_id: i64) -> sqlx::Result<Vec<Payment>> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {PAYMENT_COLUMNS} FROM payments \
+         WHERE order_id = $1 AND status != 'failed' AND refunded_amount < amount \
+         ORDER BY id FOR UPDATE"
+    )))
+    .bind(order_id)
+    .fetch_all(db)
+    .await
 }
 
 /// Locks a payment: the refundable amount is checked and updated under the lock,
@@ -489,12 +492,13 @@ pub async fn lock_payment(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<Opti
 
 pub async fn update_payment(db: impl PgExecutor<'_>, p: &Payment) -> sqlx::Result<()> {
     sqlx::query!(
-        "UPDATE payments SET status = $1, refunded_amount = $2, refunded_at = $3, refund_reason = $4 \
-         WHERE id = $5",
+        "UPDATE payments SET status = $1, refunded_amount = $2, refunded_at = $3, refund_reason = $4, refund_shift_id = $5 \
+         WHERE id = $6",
         p.status.as_str(),
         p.refunded_amount,
         p.refunded_at,
         p.refund_reason.as_deref(),
+        p.refund_shift_id,
         p.id
     )
     .execute(db)
@@ -507,28 +511,6 @@ pub async fn total_paid(db: impl PgExecutor<'_>, order_id: i64) -> sqlx::Result<
         "SELECT COALESCE(SUM(amount - refunded_amount), 0) AS \"total!\" FROM payments \
          WHERE order_id = $1 AND status != 'failed'",
         order_id
-    )
-    .fetch_one(db)
-    .await
-}
-
-/// Cash taken at a branch in `[from, to)` less the cash given back in that time,
-/// whenever its sale was.
-pub async fn cash_total(
-    db: impl PgExecutor<'_>,
-    branch_id: i64,
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
-) -> sqlx::Result<Decimal> {
-    sqlx::query_scalar!(
-        "SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.paid_at >= $2 AND p.paid_at < $3), 0) \
-              - COALESCE(SUM(p.refunded_amount) FILTER (WHERE p.refunded_at >= $2 AND p.refunded_at < $3), 0) \
-              AS \"total!\" \
-         FROM payments p JOIN orders o ON o.id = p.order_id \
-         WHERE o.branch_id = $1 AND p.method = 'cash' AND p.status != 'failed'",
-        branch_id,
-        from,
-        to
     )
     .fetch_one(db)
     .await

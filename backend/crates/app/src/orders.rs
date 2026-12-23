@@ -10,7 +10,7 @@ use nexpos_db::{
     CompanyId,
     company_settings::{self, CompanySettings},
     customers,
-    orders::{self as db, AppliedPromotion, Order},
+    orders::{self as db, AppliedPromotion, Order, Payment},
     products::{self, SaleVariant},
     promotions::{self, Promotion},
     stock::{self, NewMovement},
@@ -24,7 +24,10 @@ use nexpos_domain::{
 use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgExecutor, PgPool};
 
-use crate::Actor;
+use crate::{
+    Actor, Caller,
+    shifts::{Till, drawer},
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -374,6 +377,36 @@ async fn move_stock(
     Ok(())
 }
 
+/// The branch an order was made at is where its money changes hands.
+fn till_of(by: Caller, order: &Order) -> Till {
+    Till {
+        company_id: by.company_id,
+        branch_id: order.branch_id,
+        user_id: by.user_id,
+    }
+}
+
+/// Gives back `amount` of a locked payment, out of the drawer it belongs to.
+async fn give_back(
+    conn: &mut PgConnection,
+    till: Till,
+    mut payment: Payment,
+    amount: Decimal,
+    reason: &str,
+) -> Result<()> {
+    payment.refund_shift_id = drawer(conn, till, payment.shift_id).await?;
+    payment.refunded_amount += amount;
+    payment.refunded_at = Some(Utc::now());
+    payment.refund_reason = Some(reason.to_owned());
+    payment.status = if payment.refunded_amount >= payment.amount {
+        PaymentState::Refunded
+    } else {
+        PaymentState::PartiallyRefunded
+    };
+    db::update_payment(&mut *conn, &payment).await?;
+    Ok(())
+}
+
 /// The only payment that can be given change from.
 const CASH: &str = "cash";
 
@@ -384,8 +417,10 @@ async fn take_payments(
     order: &mut Order,
     payments: &[NewPayment<'_>],
     settings: &CompanySettings,
+    till: Till,
 ) -> Result<()> {
     let now = Utc::now();
+    let shift_id = drawer(conn, till, None).await?;
     let due = order.grand_total - db::total_paid(&mut *conn, order.id).await?;
     let handed_over: Decimal = payments.iter().map(|p| p.amount).sum();
     let mut change = (handed_over - due).max(Decimal::ZERO);
@@ -405,6 +440,7 @@ async fn take_payments(
                 change_amount: given_back,
                 reference_no: p.reference_no,
                 paid_at: now,
+                shift_id,
             },
         )
         .await?;
@@ -514,7 +550,12 @@ pub async fn create(db: &PgPool, actor: Actor, new: &NewOrder<'_>) -> Result<i64
     }
     if !new.payments.is_empty() {
         let mut order = lock(&mut tx, company_id, id).await?;
-        take_payments(&mut tx, &mut order, new.payments, &settings).await?;
+        let till = Till {
+            company_id,
+            branch_id,
+            user_id,
+        };
+        take_payments(&mut tx, &mut order, new.payments, &settings, till).await?;
     }
     tx.commit().await?;
     Ok(id)
@@ -581,17 +622,18 @@ pub async fn confirm(db: &PgPool, company_id: CompanyId, id: i64) -> Result<()> 
 
 pub async fn add_payments(
     db: &PgPool,
-    company_id: CompanyId,
+    by: Caller,
     id: i64,
     payments: &[NewPayment<'_>],
 ) -> Result<()> {
     let mut tx = db.begin().await?;
-    let mut order = lock(&mut tx, company_id, id).await?;
+    let mut order = lock(&mut tx, by.company_id, id).await?;
     if !matches!(order.status, OrderStatus::Draft | OrderStatus::Confirmed) {
         return Err(Error::NotPayable);
     }
-    let settings = settings_of(&mut *tx, company_id).await?;
-    take_payments(&mut tx, &mut order, payments, &settings).await?;
+    let settings = settings_of(&mut *tx, by.company_id).await?;
+    let till = till_of(by, &order);
+    take_payments(&mut tx, &mut order, payments, &settings, till).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -644,9 +686,9 @@ pub async fn cancel(db: &PgPool, company_id: CompanyId, id: i64, reason: &str) -
 }
 
 /// Undoes a sale, putting its stock back if it had been taken.
-pub async fn void(db: &PgPool, company_id: CompanyId, id: i64, reason: &str) -> Result<()> {
+pub async fn void(db: &PgPool, by: Caller, id: i64, reason: &str) -> Result<()> {
     let mut tx = db.begin().await?;
-    let mut order = lock(&mut tx, company_id, id).await?;
+    let mut order = lock(&mut tx, by.company_id, id).await?;
     let was_completed = match order.status {
         OrderStatus::Completed => true,
         OrderStatus::Confirmed => false,
@@ -664,7 +706,10 @@ pub async fn void(db: &PgPool, company_id: CompanyId, id: i64, reason: &str) -> 
         order.payment_status = PaymentStatus::Refunded;
     }
     db::update(&mut *tx, &order).await?;
-    db::refund_all(&mut *tx, order.id, reason).await?;
+    for payment in db::lock_refundable(&mut *tx, order.id).await? {
+        let left = payment.amount - payment.refunded_amount;
+        give_back(&mut tx, till_of(by, &order), payment, left, reason).await?;
+    }
     if was_completed {
         move_stock(&mut tx, &order, StockMove::Returned).await?;
     }
@@ -673,17 +718,12 @@ pub async fn void(db: &PgPool, company_id: CompanyId, id: i64, reason: &str) -> 
 }
 
 /// Gives back part or all of one payment.
-pub async fn refund(
-    db: &PgPool,
-    company_id: CompanyId,
-    id: i64,
-    refund: &Refund<'_>,
-) -> Result<()> {
+pub async fn refund(db: &PgPool, by: Caller, id: i64, refund: &Refund<'_>) -> Result<()> {
     let mut tx = db.begin().await?;
-    if db::get(&mut *tx, company_id, id).await?.is_none() {
-        return Err(Error::NotFound);
-    }
-    let mut payment = db::lock_payment(&mut *tx, refund.payment_id)
+    let order = db::get(&mut *tx, by.company_id, id)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let payment = db::lock_payment(&mut *tx, refund.payment_id)
         .await?
         .ok_or(Error::PaymentNotFound)?;
     if payment.order_id != id {
@@ -692,15 +732,14 @@ pub async fn refund(
     if refund.amount > payment.amount - payment.refunded_amount {
         return Err(Error::RefundTooLarge);
     }
-    payment.refunded_amount += refund.amount;
-    payment.refunded_at = Some(Utc::now());
-    payment.refund_reason = Some(refund.reason.to_owned());
-    payment.status = if payment.refunded_amount >= payment.amount {
-        PaymentState::Refunded
-    } else {
-        PaymentState::PartiallyRefunded
-    };
-    db::update_payment(&mut *tx, &payment).await?;
+    give_back(
+        &mut tx,
+        till_of(by, &order),
+        payment,
+        refund.amount,
+        refund.reason,
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }

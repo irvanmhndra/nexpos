@@ -9,7 +9,7 @@ use axum::{
     routing::{get, patch},
 };
 use chrono::{DateTime, Utc};
-use nexpos_app::users::{self as app, Caller, NewUser, UserChanges};
+use nexpos_app::users::{self as app, NewUser, UserChanges};
 use nexpos_db::{
     CompanyId, access,
     users::{self as db, ListFilter, UserRow},
@@ -119,15 +119,6 @@ impl From<app::Error> for AppError {
             Error::AssignOwner | Error::ChangeOwner => Self::Forbidden(err.to_string()),
             Error::EmailTaken => Self::email_already_exists(),
             Error::Database(err) => err.into(),
-        }
-    }
-}
-
-impl From<&AuthUser> for Caller {
-    fn from(user: &AuthUser) -> Self {
-        Self {
-            company_id: user.company_id,
-            user_id: user.user_id,
         }
     }
 }

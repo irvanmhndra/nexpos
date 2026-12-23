@@ -118,9 +118,11 @@ async fn orders_scenario(db: PgPool) {
     assert_eq!(on_hand(&db, &shop).await, 7);
 
     // Voiding puts it back; doing it twice doesn't.
-    orders::void(&db, company, id, "salah").await.unwrap();
+    orders::void(&db, shop.actor.into(), id, "salah")
+        .await
+        .unwrap();
     assert_eq!(on_hand(&db, &shop).await, 10);
-    let again = orders::void(&db, company, id, "salah").await;
+    let again = orders::void(&db, shop.actor.into(), id, "salah").await;
     assert!(matches!(again, Err(orders::Error::NotVoidable)));
     assert_eq!(on_hand(&db, &shop).await, 10);
 
@@ -137,7 +139,7 @@ async fn orders_scenario(db: PgPool) {
     // Another company's product and order don't exist here.
     let foreign = orders::create(&db, shop.actor, &sale(&[item(other.variant_id, 1)], &[])).await;
     assert!(matches!(foreign, Err(orders::Error::VariantNotFound)));
-    let foreign = orders::void(&db, other.actor.company_id, id, "x").await;
+    let foreign = orders::void(&db, other.actor.into(), id, "x").await;
     assert!(matches!(foreign, Err(orders::Error::NotFound)));
 }
 

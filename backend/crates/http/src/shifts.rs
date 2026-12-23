@@ -8,7 +8,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use nexpos_app::branches;
+use nexpos_app::{branches, shifts as app};
 use nexpos_db::{
     CompanyId, orders,
     shifts::{self as db, ListFilter, Shift},
@@ -100,11 +100,6 @@ impl ShiftResponse {
     }
 }
 
-async fn expected_cash(db: &PgPool, shift: &Shift, now: DateTime<Utc>) -> sqlx::Result<Decimal> {
-    let cash = orders::cash_total(db, shift.branch_id, shift.opened_at, now).await?;
-    Ok(shift.opening_float + cash)
-}
-
 /// The shifts with their cashiers' names.
 async fn responses(
     db: &PgPool,
@@ -116,7 +111,7 @@ async fn responses(
     let mut responses = Vec::with_capacity(shifts.len());
     for mut shift in shifts {
         if shift.status == "open" {
-            shift.expected_cash = expected_cash(db, &shift, Utc::now()).await?;
+            shift.expected_cash = app::expected_cash(db, &shift).await?;
         }
         let name = names.get(&shift.cashier_id).cloned().unwrap_or_default();
         responses.push(ShiftResponse::new(shift, name));
@@ -134,6 +129,16 @@ async fn response(db: &PgPool, company_id: CompanyId, shift: Shift) -> AppResult
 /// Go's message is "Shift not found not found" (see `branches::not_found`).
 fn not_found() -> AppError {
     AppError::not_found("Shift not found")
+}
+
+impl From<app::Error> for AppError {
+    fn from(err: app::Error) -> Self {
+        match err {
+            app::Error::NotFound => not_found(),
+            app::Error::NotOpen => Self::bad_request(err.to_string()),
+            app::Error::Database(err) => err.into(),
+        }
+    }
 }
 
 /// The shift, if it is the user's own or the user manages shifts.
@@ -193,20 +198,8 @@ async fn close(
         .decimal("actual_cash", req.actual_cash, &[Rule::Min(0)])
         .finish()?;
 
-    let mut shift = find(&state, &user, id).await?;
-    if shift.status != "open" {
-        return Err(AppError::bad_request("Shift is not open"));
-    }
-    let now = Utc::now();
-    let expected = expected_cash(&state.db, &shift, now).await?;
-    shift.status = "closed".to_owned();
-    shift.closing_float = req.actual_cash;
-    shift.expected_cash = expected;
-    shift.actual_cash = Some(req.actual_cash);
-    shift.cash_difference = Some(req.actual_cash - expected);
-    shift.notes = req.notes;
-    shift.closed_at = Some(now);
-    db::close(&state.db, &shift).await?;
+    find(&state, &user, id).await?;
+    app::close(&state.db, user.company_id, id, req.actual_cash, req.notes).await?;
 
     let shift = db::get(&state.db, user.company_id, id)
         .await?

@@ -11,7 +11,7 @@ use axum::{
     http::{HeaderName, Method, StatusCode, header, request::Parts},
 };
 use chrono::Utc;
-use nexpos_app::{Actor, branches};
+use nexpos_app::{Actor, Caller, branches};
 use nexpos_db::{CompanyId, auth as db};
 use nexpos_domain::auth::hash_token;
 use serde::de::DeserializeOwned;
@@ -327,6 +327,15 @@ pub struct AuthUser {
     pub branch_id: Option<i64>,
     /// The platform staff member who opened this session, for support sessions.
     pub impersonated_by: Option<i64>,
+}
+
+impl From<&AuthUser> for Caller {
+    fn from(user: &AuthUser) -> Self {
+        Self {
+            company_id: user.company_id,
+            user_id: user.user_id,
+        }
+    }
 }
 
 impl AuthUser {

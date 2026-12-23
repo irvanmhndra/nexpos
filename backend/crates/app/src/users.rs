@@ -11,6 +11,8 @@ use nexpos_db::{
 };
 use sqlx::{PgConnection, PgPool};
 
+use crate::{Caller, branches};
+
 /// The role of a user created without one.
 const DEFAULT_ROLE: &str = "staff";
 
@@ -42,13 +44,6 @@ impl From<sqlx::Error> for Error {
             _ => Self::Database(err),
         }
     }
-}
-
-/// Who is making the change.
-#[derive(Debug, Clone, Copy)]
-pub struct Caller {
-    pub company_id: CompanyId,
-    pub user_id: i64,
 }
 
 pub struct NewUser<'a> {
@@ -139,7 +134,7 @@ pub async fn create(db: &PgPool, caller: Caller, new: &NewUser<'_>) -> Result<Us
     if db::email_taken(&mut *tx, new.email, 0).await? {
         return Err(Error::EmailTaken);
     }
-    let user = db::create(
+    let mut user = db::create(
         &mut *tx,
         caller.company_id,
         role.id,

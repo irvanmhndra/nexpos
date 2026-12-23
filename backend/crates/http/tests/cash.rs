@@ -113,3 +113,42 @@ async fn void_scenario(db: PgPool) {
 async fn a_voided_sale_gives_the_money_back() {
     common::with_database("nexpos_cash_void_it", void_scenario).await;
 }
+
+async fn two_drawers_scenario(db: PgPool) {
+    let (app, owner) = shop::new_shop(db, "toko").await;
+    let (app, owner) = (&app, owner.as_str());
+    let branch = shop::first_branch(app, owner).await;
+    let variant = shop::stocked_product(app, owner, &[branch]).await;
+    shop::hire(app, owner, "sari@toko.test", "staff").await;
+    shop::hire(app, owner, "budi@toko.test", "staff").await;
+    let sari = &shop::sign_in(app, "sari@toko.test").await;
+    let budi = &shop::sign_in(app, "budi@toko.test").await;
+    let sell = async |token: &str| post(app, "/api/v1/orders", token, shop::sale(variant)).await;
+
+    // Alone at the branch, Sari's drawer also takes what the owner sells.
+    let sari_shift = open_shift(app, sari, branch).await;
+    sell(owner).await;
+    // With two drawers open, each holds its own cashier's sales.
+    let budi_shift = open_shift(app, budi, branch).await;
+    let sale = sell(sari).await;
+    sell(sari).await;
+    sell(budi).await;
+    // The owner has no drawer: the money goes back out of the one it went into.
+    let path = format!("/api/v1/orders/{}/void", sale["id"]);
+    post(app, &path, owner, json!({"reason": "Salah input"})).await;
+
+    assert_eq!(close_shift(app, sari, sari_shift).await, 136_000);
+    assert_eq!(close_shift(app, budi, budi_shift).await, 118_000);
+    let again = format!("/api/v1/shifts/{budi_shift}/close");
+    let (status, _) = call(app, Method::POST, &again, budi, json!({"actual_cash": 0})).await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a closed shift stays closed"
+    );
+}
+
+#[tokio::test]
+async fn each_drawer_holds_its_own_cash() {
+    common::with_database("nexpos_cash_two_it", two_drawers_scenario).await;
+}

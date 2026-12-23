@@ -100,3 +100,35 @@ pub async fn first_branch(app: &Router, token: &str) -> i64 {
     let (_, body) = call(app, Method::GET, "/api/v1/branches", token, Value::Null).await;
     body["data"][0]["id"].as_i64().unwrap()
 }
+
+/// Of everyone hired through `hire`.
+pub const PASSWORD: &str = "staff-password";
+
+pub async fn role(app: &Router, token: &str, code: &str) -> i64 {
+    let (status, body) = call(app, Method::GET, "/api/v1/roles", token, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let roles = body["data"].as_array().unwrap();
+    roles.iter().find(|r| r["code"] == code).unwrap()["id"]
+        .as_i64()
+        .unwrap()
+}
+
+/// Adds a user through the API. Returns their id.
+pub async fn hire(app: &Router, token: &str, email: &str, code: &str) -> i64 {
+    let role = role(app, token, code).await;
+    let user = json!({"name": "Karyawan", "email": email, "password": PASSWORD, "role_id": role});
+    let (status, body) = call(app, Method::POST, "/api/v1/users", token, user).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(
+        body["data"]["role_id"], role,
+        "the role sent is the role given"
+    );
+    body["data"]["id"].as_i64().unwrap()
+}
+
+pub async fn sign_in(app: &Router, email: &str) -> String {
+    let login = json!({"email": email, "password": PASSWORD});
+    let (status, body) = call(app, Method::POST, "/api/v1/auth/login", "", login).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["data"]["access_token"].as_str().unwrap().to_owned()
+}

@@ -10,10 +10,18 @@
 pub mod branches;
 pub mod orders;
 pub mod purchase_orders;
+pub mod shifts;
 pub mod stock_opnames;
 pub mod users;
 
 use nexpos_db::CompanyId;
+
+/// Who is doing it.
+#[derive(Debug, Clone, Copy)]
+pub struct Caller {
+    pub company_id: CompanyId,
+    pub user_id: i64,
+}
 
 /// Who is doing it, and where.
 #[derive(Debug, Clone, Copy)]
@@ -21,4 +29,13 @@ pub struct Actor {
     pub company_id: CompanyId,
     pub branch_id: i64,
     pub user_id: i64,
+}
+
+impl From<Actor> for Caller {
+    fn from(actor: Actor) -> Self {
+        Self {
+            company_id: actor.company_id,
+            user_id: actor.user_id,
+        }
+    }
 }
