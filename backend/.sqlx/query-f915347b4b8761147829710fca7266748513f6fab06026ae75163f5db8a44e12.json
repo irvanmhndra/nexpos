@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO purchase_order_items (purchase_order_id, product_variant_id, sku, variant_name, quantity, received_quantity, unit_cost, subtotal) VALUES ($1, $2, $3, $4, $5::bigint, 0, $6, $7) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "purchase_order_items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Varchar",
+        "Varchar",
+        "Int8",
+        "Numeric",
+        "Numeric"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f915347b4b8761147829710fca7266748513f6fab06026ae75163f5db8a44e12"
+}

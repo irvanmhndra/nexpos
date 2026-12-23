@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pv.id, pv.product_id, pv.barcode FROM product_variants pv JOIN products p ON p.id = pv.product_id WHERE p.company_id = $1 AND (pv.barcode = $2 OR pv.sku = $2) ORDER BY (pv.barcode = $2) DESC, pv.is_active DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "product_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "barcode",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "barcode"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "ae8188ae264c2fb735e31ec49210a3829d09624df4984fee2afa0d50df07ef6b"
+}

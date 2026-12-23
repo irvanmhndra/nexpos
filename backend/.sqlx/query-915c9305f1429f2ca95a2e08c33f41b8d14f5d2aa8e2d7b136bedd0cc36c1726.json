@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.method, SUM(p.amount) AS \"total_amount!\", COUNT(*) AS \"count!\" FROM payments p JOIN orders o ON o.id = p.order_id WHERE o.company_id = $1 AND o.created_at >= $2::text::date AND o.created_at < ($3::text::date + interval '1 day') AND o.status = 'completed' GROUP BY p.method ORDER BY \"total_amount!\" DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "method",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "method"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "total_amount!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "915c9305f1429f2ca95a2e08c33f41b8d14f5d2aa8e2d7b136bedd0cc36c1726"
+}

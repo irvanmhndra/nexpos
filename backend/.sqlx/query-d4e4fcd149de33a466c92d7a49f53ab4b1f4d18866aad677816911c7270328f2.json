@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE daily_settlements SET status = $1, notes = $2, finalized_by = $3, finalized_at = $4, updated_at = NOW() WHERE id = $5 AND company_id = $6",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Text",
+        "Int8",
+        "Timestamptz",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d4e4fcd149de33a466c92d7a49f53ab4b1f4d18866aad677816911c7270328f2"
+}

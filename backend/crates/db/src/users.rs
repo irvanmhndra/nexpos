@@ -3,10 +3,12 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgExecutor, PgPool};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct UserRow {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub role_id: Option<i64>,
     pub email: String,
     pub name: String,
@@ -19,7 +21,7 @@ const COLUMNS: &str = "id, company_id, role_id, email, name, status, created_at,
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<UserRow>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -33,14 +35,16 @@ pub async fn get(
 
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     limit: i64,
     offset: i64,
 ) -> sqlx::Result<(Vec<UserRow>, i64)> {
-    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE company_id = $1")
-        .bind(company_id)
-        .fetch_one(db)
-        .await?;
+    let total: i64 = sqlx::query_scalar!(
+        "SELECT COUNT(*) AS \"count!\" FROM users WHERE company_id = $1",
+        company_id.0
+    )
+    .fetch_one(db)
+    .await?;
     let users = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM users WHERE company_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3"
     )))
@@ -57,17 +61,19 @@ pub async fn email_taken(
     email: &str,
     exclude_id: i64,
 ) -> sqlx::Result<bool> {
-    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE email = $1 AND id != $2)")
-        .bind(email)
-        .bind(exclude_id)
-        .fetch_one(db)
-        .await
+    sqlx::query_scalar!(
+        "SELECT EXISTS(SELECT 1 FROM users WHERE email = $1 AND id != $2) AS \"exists!\"",
+        email,
+        exclude_id
+    )
+    .fetch_one(db)
+    .await
 }
 
 /// A new active user with no role.
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     email: &str,
     password_hash: &str,
     name: &str,
@@ -87,16 +93,18 @@ pub async fn create(
 /// `true` if a row was updated.
 pub async fn update(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     email: &str,
     name: &str,
 ) -> sqlx::Result<bool> {
-    let res = sqlx::query("UPDATE users SET email = $1, name = $2, updated_at = NOW() WHERE id = $3 AND company_id = $4")
-        .bind(email)
-        .bind(name)
-        .bind(id)
-        .bind(company_id)
+    let res = sqlx::query!(
+        "UPDATE users SET email = $1, name = $2, updated_at = NOW() WHERE id = $3 AND company_id = $4",
+        email,
+        name,
+        id,
+        company_id.0
+    )
         .execute(db)
         .await?;
     Ok(res.rows_affected() > 0)
@@ -105,27 +113,29 @@ pub async fn update(
 /// `true` if a row was updated.
 pub async fn update_status(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     status: &str,
 ) -> sqlx::Result<bool> {
-    let res = sqlx::query(
+    let res = sqlx::query!(
         "UPDATE users SET status = $1, updated_at = NOW() WHERE id = $2 AND company_id = $3",
+        status,
+        id,
+        company_id.0
     )
-    .bind(status)
-    .bind(id)
-    .bind(company_id)
     .execute(db)
     .await?;
     Ok(res.rows_affected() > 0)
 }
 
 /// `true` if a row was deleted.
-pub async fn delete(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<bool> {
-    let res = sqlx::query("DELETE FROM users WHERE id = $1 AND company_id = $2")
-        .bind(id)
-        .bind(company_id)
-        .execute(db)
-        .await?;
+pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
+    let res = sqlx::query!(
+        "DELETE FROM users WHERE id = $1 AND company_id = $2",
+        id,
+        company_id.0
+    )
+    .execute(db)
+    .await?;
     Ok(res.rows_affected() > 0)
 }

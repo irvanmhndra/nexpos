@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE products SET product_category_id = $1, name = $2, description = $3, image_data = $4, image_url = $5, is_active = $6, updated_at = NOW() WHERE id = $7 AND company_id = $8",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Varchar",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa0be9d3b7ca44d88703669888be4611ea0003b7504426a27ee7e0277d4d12d2"
+}

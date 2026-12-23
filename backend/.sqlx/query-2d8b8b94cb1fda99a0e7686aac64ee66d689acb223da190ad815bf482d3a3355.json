@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT stock_opname_id, COUNT(*) AS \"total!\", COUNT(*) FILTER (WHERE counted_stock IS NOT NULL) AS \"counted!\" FROM stock_opname_items WHERE stock_opname_id = ANY($1) GROUP BY stock_opname_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stock_opname_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "stock_opname_items",
+            "name": "stock_opname_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "counted!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "2d8b8b94cb1fda99a0e7686aac64ee66d689acb223da190ad815bf482d3a3355"
+}

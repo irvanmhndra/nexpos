@@ -13,8 +13,12 @@ use axum::{
     routing::{get, patch, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use nexpos_db::daily_settlements::{
-    self as db, DailySettlement, DailySettlementItem, ListFilter, NewSettlement,
+use nexpos_app::branches::check_owned;
+use nexpos_db::{
+    CompanyId,
+    daily_settlements::{
+        self as db, DailySettlement, DailySettlementItem, ListFilter, NewSettlement,
+    },
 };
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -22,7 +26,6 @@ use sqlx::PgPool;
 
 use crate::{
     AppError, AppResult, AppState,
-    branches::check_owned,
     envelope::{Pagination, Reply, success, success_with_pagination},
     extract::{AuthUser, JsonBody, Rule, Validator},
     params::{QueryParams, RawId, RawItemIds, parse_id},
@@ -186,7 +189,7 @@ fn finalized() -> AppError {
     AppError::bad_request("Cannot edit a finalized settlement")
 }
 
-async fn load(db: &PgPool, company_id: i64, id: i64) -> AppResult<SettlementResponse> {
+async fn load(db: &PgPool, company_id: CompanyId, id: i64) -> AppResult<SettlementResponse> {
     let settlement = db::get(db, company_id, id).await?.ok_or_else(not_found)?;
     let mut items = db::items_by_settlement(db, &[settlement.id]).await?;
     Ok(response(settlement, items.remove(&id).unwrap_or_default()))
@@ -218,7 +221,7 @@ struct Breakdown {
 /// Expenses are paid from the till, so they only reduce what's expected in cash.
 async fn breakdown(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     date: &str,
 ) -> AppResult<Breakdown> {
@@ -419,7 +422,7 @@ fn apply_actual(item: &mut DailySettlementItem, actual: Decimal, notes: Option<S
     item.notes = notes;
 }
 
-async fn editable(db: &PgPool, company_id: i64, id: i64) -> AppResult<()> {
+async fn editable(db: &PgPool, company_id: CompanyId, id: i64) -> AppResult<()> {
     let settlement = db::get(db, company_id, id).await?.ok_or_else(not_found)?;
     if settlement.status != "draft" {
         return Err(finalized());

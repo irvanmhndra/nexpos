@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform_users SET name = $1, role = $2, all_companies = $3, is_active = $4, password_hash = $5, updated_at = NOW() WHERE id = $6",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Varchar",
+        "Bool",
+        "Bool",
+        "Varchar",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "979cb0a8641529619d6da2d46e88c4e55cf4fcee17839b954d1a85680087d46a"
+}

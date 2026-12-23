@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE stocks SET quantity = $3::bigint, updated_at = NOW() WHERE product_variant_id = $1 AND branch_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7ce51bbf379bffce387ff908e924285c1b2cf39fcb1027d7d128fce8435b4540"
+}

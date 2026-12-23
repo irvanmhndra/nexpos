@@ -4,3 +4,4 @@ pub mod auth;
 pub mod platform;
 pub mod pricing;
 pub mod report;
+pub mod status;

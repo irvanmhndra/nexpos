@@ -26,6 +26,10 @@ dev-web:
 test-api:
     cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
+# After changing SQL or a migration: check every query! and save backend/.sqlx. Needs `cargo install sqlx-cli`
+prepare:
+    backend/scripts/prepare.sh
+
 # Go unit + integration tests. Integration uses testcontainers, or TEST_DATABASE_URL (a throwaway DB; its schema is reset)
 test-go:
     cd backend-go && TEST_DATABASE_URL={{test_db}} go test -race -count=1 ./...

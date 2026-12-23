@@ -1,0 +1,208 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, product_id, sku, barcode, name, attributes AS \"attributes: Json<Value>\", price, standard_cost, last_purchase_cost, is_default, is_active, sale_price, sale_start, sale_end, created_at, updated_at FROM product_variants WHERE product_id = ANY($1) ORDER BY is_default DESC, name ASC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "product_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sku",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "sku"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "barcode",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "barcode"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "attributes: Json<Value>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "attributes"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "price",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "price"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "standard_cost",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "standard_cost"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "last_purchase_cost",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "last_purchase_cost"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "is_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "is_default"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "is_active",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "is_active"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "sale_price",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "sale_price"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "sale_start",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "sale_start"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "sale_end",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "sale_end"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_variants",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "fc291f26e0fefb223aef405f7ce6729dedd7f72dac4d05c1ff15487eae83f80a"
+}

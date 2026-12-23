@@ -1,17 +1,21 @@
 //! `purchase_orders` and `purchase_order_items`, like the Go repository.
 
 use chrono::{DateTime, Utc};
+use nexpos_domain::status::PurchaseOrderStatus;
 use rust_decimal::Decimal;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
+
+use crate::CompanyId;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct PurchaseOrder {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub supplier_id: i64,
     pub po_number: String,
-    pub status: String,
+    #[sqlx(try_from = "String")]
+    pub status: PurchaseOrderStatus,
     pub notes: Option<String>,
     pub total_amount: Decimal,
     pub ordered_at: Option<DateTime<Utc>>,
@@ -44,7 +48,7 @@ pub struct NewItem<'a> {
 }
 
 pub struct NewPurchaseOrder<'a> {
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub supplier_id: i64,
     pub po_number: &'a str,
@@ -61,7 +65,7 @@ const ITEM_COLUMNS: &str =
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<PurchaseOrder>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -76,7 +80,7 @@ pub async fn get(
 /// Locks the row: a purchase order received twice at once must not double-count.
 pub async fn lock(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<PurchaseOrder>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -91,15 +95,15 @@ pub async fn lock(
 /// `PO-<prefix>-NNNN`: the company's count for the day, plus one.
 pub async fn next_number(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     date_prefix: &str,
 ) -> sqlx::Result<String> {
     let prefix = format!("PO-{date_prefix}-");
-    let count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM purchase_orders WHERE company_id = $1 AND po_number LIKE $2",
+    let count: i64 = sqlx::query_scalar!(
+        "SELECT COUNT(*) AS \"count!\" FROM purchase_orders WHERE company_id = $1 AND po_number LIKE $2",
+        company_id.0,
+        format!("{prefix}%")
     )
-    .bind(company_id)
-    .bind(format!("{prefix}%"))
     .fetch_one(db)
     .await?;
     Ok(format!("{prefix}{:04}", count + 1))
@@ -107,7 +111,7 @@ pub async fn next_number(
 
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     status: &str,
     supplier_id: Option<i64>,
     limit: i64,
@@ -155,18 +159,18 @@ pub async fn create(
 }
 
 pub async fn create_item(db: impl PgExecutor<'_>, i: &NewItem<'_>) -> sqlx::Result<i64> {
-    sqlx::query_scalar(
+    sqlx::query_scalar!(
         "INSERT INTO purchase_order_items (purchase_order_id, product_variant_id, sku, variant_name, \
              quantity, received_quantity, unit_cost, subtotal) \
-         VALUES ($1, $2, $3, $4, $5, 0, $6, $7) RETURNING id",
+         VALUES ($1, $2, $3, $4, $5::bigint, 0, $6, $7) RETURNING id",
+        i.purchase_order_id,
+        i.product_variant_id,
+        i.sku,
+        i.variant_name,
+        i.quantity,
+        i.unit_cost,
+        i.subtotal
     )
-    .bind(i.purchase_order_id)
-    .bind(i.product_variant_id)
-    .bind(i.sku)
-    .bind(i.variant_name)
-    .bind(i.quantity)
-    .bind(i.unit_cost)
-    .bind(i.subtotal)
     .fetch_one(db)
     .await
 }
@@ -185,25 +189,25 @@ pub async fn set_received(
     item_id: i64,
     received_quantity: i64,
 ) -> sqlx::Result<()> {
-    sqlx::query(
-        "UPDATE purchase_order_items SET received_quantity = $1, updated_at = NOW() WHERE id = $2",
+    sqlx::query!(
+        "UPDATE purchase_order_items SET received_quantity = $1::bigint, updated_at = NOW() WHERE id = $2",
+        received_quantity,
+        item_id
     )
-    .bind(received_quantity)
-    .bind(item_id)
     .execute(db)
     .await?;
     Ok(())
 }
 
 pub async fn set_status(db: impl PgExecutor<'_>, po: &PurchaseOrder) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE purchase_orders SET status = $1, received_at = $2, updated_at = NOW() \
          WHERE id = $3 AND company_id = $4",
+        po.status.as_str(),
+        po.received_at,
+        po.id,
+        po.company_id.0
     )
-    .bind(&po.status)
-    .bind(po.received_at)
-    .bind(po.id)
-    .bind(po.company_id)
     .execute(db)
     .await?;
     Ok(())

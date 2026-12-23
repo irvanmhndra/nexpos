@@ -4,10 +4,12 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Shift {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub cashier_id: i64,
     pub status: String,
@@ -36,7 +38,11 @@ pub struct ListFilter<'a> {
 const COLUMNS: &str = "id, company_id, branch_id, cashier_id, status, opening_float, closing_float, \
      expected_cash, actual_cash, cash_difference, notes, opened_at, closed_at, created_at, updated_at";
 
-pub async fn get(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<Option<Shift>> {
+pub async fn get(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    id: i64,
+) -> sqlx::Result<Option<Shift>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM shifts WHERE id = $1 AND company_id = $2"
     )))
@@ -48,7 +54,7 @@ pub async fn get(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Res
 
 pub async fn open_shift(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     cashier_id: i64,
 ) -> sqlx::Result<Option<Shift>> {
@@ -66,7 +72,7 @@ pub async fn open_shift(
 
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     cashier_id: i64,
     opening_float: Decimal,
@@ -86,20 +92,20 @@ pub async fn create(
 }
 
 pub async fn close(db: impl PgExecutor<'_>, s: &Shift) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE shifts SET status = $1, closing_float = $2, expected_cash = $3, actual_cash = $4, \
              cash_difference = $5, notes = $6, closed_at = $7, updated_at = NOW() \
          WHERE id = $8 AND company_id = $9",
+        &s.status,
+        s.closing_float,
+        s.expected_cash,
+        s.actual_cash,
+        s.cash_difference,
+        s.notes.as_deref(),
+        s.closed_at,
+        s.id,
+        s.company_id.0
     )
-    .bind(&s.status)
-    .bind(s.closing_float)
-    .bind(s.expected_cash)
-    .bind(s.actual_cash)
-    .bind(s.cash_difference)
-    .bind(&s.notes)
-    .bind(s.closed_at)
-    .bind(s.id)
-    .bind(s.company_id)
     .execute(db)
     .await?;
     Ok(())
@@ -108,7 +114,7 @@ pub async fn close(db: impl PgExecutor<'_>, s: &Shift) -> sqlx::Result<()> {
 /// Dates are bound as text and cast, so an unparseable one is an error from Postgres.
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Shift>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {

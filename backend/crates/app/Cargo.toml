@@ -1,0 +1,19 @@
+[package]
+name = "nexpos-app"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No axum here, on purpose: a use case must work without a web request.
+[dependencies]
+chrono.workspace = true
+nexpos-db.workspace = true
+nexpos-domain.workspace = true
+rust_decimal.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["time"] }

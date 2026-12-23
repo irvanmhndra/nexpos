@@ -1,0 +1,208 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, company_id AS \"company_id: CompanyId\", tax_enabled, tax_rate, tax_inclusive, rounding_enabled, rounding_amount, auto_complete_counter_orders, require_customer_for_delivery, receipt_header, receipt_footer, show_tax_on_receipt, offline_mode_enabled, max_offline_days, created_at, updated_at FROM company_settings WHERE company_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "company_id: CompanyId",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "company_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "tax_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "tax_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "tax_rate",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "tax_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "tax_inclusive",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "tax_inclusive"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "rounding_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "rounding_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "rounding_amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "rounding_amount"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "auto_complete_counter_orders",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "auto_complete_counter_orders"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "require_customer_for_delivery",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "require_customer_for_delivery"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "receipt_header",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "receipt_header"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "receipt_footer",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "receipt_footer"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "show_tax_on_receipt",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "show_tax_on_receipt"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "offline_mode_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "offline_mode_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "max_offline_days",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "max_offline_days"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "company_settings",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "11135c72e62d5c0ac1bb6067c9648ed7c8f6bd705e1dd39b523e50643e72bd52"
+}

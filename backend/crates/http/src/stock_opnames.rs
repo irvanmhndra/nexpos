@@ -1,5 +1,6 @@
 //! `/api/v1/stock-opnames`: same requests, responses, and errors as the Go
-//! `StockOpnameHandler` and `StockOpnameService`.
+//! `StockOpnameHandler` and `StockOpnameService`. The flows are in
+//! `nexpos_app::stock_opnames`.
 
 use axum::{
     Router,
@@ -7,9 +8,10 @@ use axum::{
     http::StatusCode,
     routing::{get, patch, post},
 };
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
+use nexpos_app::stock_opnames::{self, Count, NewOpname};
 use nexpos_db::{
-    stock::{self, NewMovement},
+    CompanyId,
     stock_opnames::{self as db, StockOpname, StockOpnameItem},
 };
 use rust_decimal::Decimal;
@@ -116,7 +118,7 @@ struct OpnameResponse {
     id: i64,
     branch_id: i64,
     opname_number: String,
-    status: String,
+    status: &'static str,
     notes: Option<String>,
     total_items: i64,
     counted_items: i64,
@@ -144,7 +146,7 @@ fn response(o: StockOpname, stats: (i64, i64), items: Option<Vec<ItemResponse>>)
         id: o.id,
         branch_id: o.branch_id,
         opname_number: o.opname_number,
-        status: o.status,
+        status: o.status.as_str(),
         notes: o.notes,
         total_items: stats.0,
         counted_items: stats.1,
@@ -161,17 +163,28 @@ fn response(o: StockOpname, stats: (i64, i64), items: Option<Vec<ItemResponse>>)
     }
 }
 
-/// Go's message is "Stock opname not found not found" (see `branches::not_found`).
-fn not_found() -> AppError {
-    AppError::not_found("Stock opname not found")
+/// The "not found" ones become "Stock opname not found not found", as in Go (see
+/// `branches::not_found`).
+impl From<stock_opnames::Error> for AppError {
+    fn from(err: stock_opnames::Error) -> Self {
+        use stock_opnames::Error;
+        match err {
+            Error::NotFound | Error::ItemNotFound => Self::not_found(err.to_string()),
+            Error::UnknownLine
+            | Error::NothingToCount
+            | Error::NotEditable
+            | Error::NotInProgress
+            | Error::NotCancellable => Self::bad_request(err.to_string()),
+            Error::Branch(err) => err.into(),
+            Error::Database(err) => err.into(),
+        }
+    }
 }
 
-fn not_editable() -> AppError {
-    AppError::bad_request("Cannot edit items on a completed or cancelled opname")
-}
-
-async fn load(db: &PgPool, company_id: i64, id: i64) -> AppResult<OpnameResponse> {
-    let opname = db::get(db, company_id, id).await?.ok_or_else(not_found)?;
+async fn load(db: &PgPool, company_id: CompanyId, id: i64) -> AppResult<OpnameResponse> {
+    let opname = db::get(db, company_id, id)
+        .await?
+        .ok_or(stock_opnames::Error::NotFound)?;
     let items = db::items_of(db, opname.id).await?;
     let stats = db::item_stats(db, &[opname.id]).await?;
     Ok(response(
@@ -179,20 +192,6 @@ async fn load(db: &PgPool, company_id: i64, id: i64) -> AppResult<OpnameResponse
         stats.get(&id).copied().unwrap_or_default(),
         Some(items.into_iter().map(ItemResponse::from).collect()),
     ))
-}
-
-fn apply_count(
-    item: &mut StockOpnameItem,
-    counted: i64,
-    notes: Option<String>,
-    now: DateTime<Utc>,
-) {
-    let variance = counted - i64::from(item.system_stock);
-    item.counted_stock = Some(i32::try_from(counted).unwrap_or(i32::MAX));
-    item.variance_qty = i32::try_from(variance).unwrap_or(i32::MAX);
-    item.variance_value = item.unit_cost * Decimal::from(variance);
-    item.notes = notes;
-    item.counted_at = Some(now);
 }
 
 async fn create(
@@ -204,31 +203,16 @@ async fn create(
     Validator::new()
         .int("branch_id", branch_id, &[Rule::Required])
         .finish()?;
-    crate::branches::check_owned(&state.db, user.company_id, branch_id).await?;
-
-    let date = Local::now().format("%Y%m%d").to_string();
-    let number = db::next_number(&state.db, user.company_id, &date).await?;
-
-    // In one transaction, so a refused snapshot leaves no empty opname behind.
-    let mut tx = state.db.begin().await?;
-    let id = db::create(
-        &mut *tx,
-        user.company_id,
-        branch_id,
-        &number,
-        req.notes.as_deref(),
-        user.user_id,
-        Utc::now(),
+    let id = stock_opnames::create(
+        &state.db,
+        user.actor(),
+        &NewOpname {
+            branch_id,
+            notes: req.notes.as_deref(),
+            category_id: req.category_id,
+        },
     )
     .await?;
-    let taken =
-        db::snapshot_items(&mut *tx, id, user.company_id, branch_id, req.category_id).await?;
-    if taken == 0 {
-        return Err(AppError::bad_request(
-            "No active products found to snapshot for this branch",
-        ));
-    }
-    tx.commit().await?;
 
     let opname = load(&state.db, user.company_id, id).await?;
     Ok(success(
@@ -298,17 +282,17 @@ async fn update_item(
         .int("counted_stock", counted, &[Rule::Min(0)])
         .finish()?;
 
-    let opname = db::get(&state.db, user.company_id, id)
-        .await?
-        .ok_or_else(not_found)?;
-    if opname.status != "in_progress" {
-        return Err(not_editable());
-    }
-    let mut item = db::item(&state.db, id, item_id)
-        .await?
-        .ok_or_else(|| AppError::not_found("Stock opname item not found"))?;
-    apply_count(&mut item, counted, req.notes, Utc::now());
-    db::update_item(&state.db, &item, user.user_id).await?;
+    let item = stock_opnames::count_item(
+        &state.db,
+        user.actor(),
+        id,
+        Count {
+            item_id,
+            counted,
+            notes: req.notes,
+        },
+    )
+    .await?;
     Ok(success(
         StatusCode::OK,
         "Stock opname item updated successfully",
@@ -336,22 +320,15 @@ async fn bulk_update_items(
     }
     v.finish()?;
 
-    let opname = db::get(&state.db, user.company_id, id)
-        .await?
-        .ok_or_else(not_found)?;
-    if opname.status != "in_progress" {
-        return Err(not_editable());
-    }
-    let now = Utc::now();
-    let mut tx = state.db.begin().await?;
-    for line in lines {
-        let mut item = db::item(&mut *tx, id, line.item_id.unwrap_or(0))
-            .await?
-            .ok_or_else(|| AppError::bad_request("Stock opname item not found"))?;
-        apply_count(&mut item, line.counted_stock.unwrap_or(0), line.notes, now);
-        db::update_item(&mut *tx, &item, user.user_id).await?;
-    }
-    tx.commit().await?;
+    let counts = lines
+        .into_iter()
+        .map(|line| Count {
+            item_id: line.item_id.unwrap_or(0),
+            counted: line.counted_stock.unwrap_or(0),
+            notes: line.notes,
+        })
+        .collect();
+    stock_opnames::count_items(&state.db, user.actor(), id, counts).await?;
 
     let opname = load(&state.db, user.company_id, id).await?;
     Ok(success(
@@ -368,66 +345,7 @@ async fn complete(
     JsonBody(req): JsonBody<CompleteRequest>,
 ) -> AppResult<Reply<OpnameResponse>> {
     let id = parse_id(&id, "stock opname")?;
-
-    // The opname and each stock row are locked: completing twice must not apply
-    // the count twice, and a sale during completion must not be lost.
-    let mut tx = state.db.begin().await?;
-    let mut opname = db::lock(&mut *tx, user.company_id, id)
-        .await?
-        .ok_or_else(not_found)?;
-    if opname.status != "in_progress" {
-        return Err(AppError::bad_request("Stock opname is not in progress"));
-    }
-
-    let mut variance_qty = 0;
-    let mut variance_value = Decimal::ZERO;
-    for item in db::items_of(&mut *tx, opname.id).await? {
-        let Some(counted) = item.counted_stock else {
-            continue;
-        };
-        let current = stock::lock(&mut tx, item.product_variant_id, opname.branch_id)
-            .await?
-            .quantity;
-        if counted != current {
-            stock::record_movement(
-                &mut *tx,
-                &NewMovement {
-                    variant_id: item.product_variant_id,
-                    branch_id: opname.branch_id,
-                    kind: "ADJUST",
-                    quantity: (i64::from(counted) - i64::from(current)).abs(),
-                    stock_before: i64::from(current),
-                    stock_after: i64::from(counted),
-                    unit_cost: Some(item.unit_cost),
-                    reference_type: Some("stock_opname"),
-                    reference_id: Some(opname.id),
-                    note: None,
-                    created_by: Some(user.user_id),
-                },
-            )
-            .await?;
-            stock::set_quantity(
-                &mut *tx,
-                item.product_variant_id,
-                opname.branch_id,
-                i64::from(counted),
-            )
-            .await?;
-        }
-        variance_qty += item.variance_qty;
-        variance_value += item.variance_value;
-    }
-
-    opname.status = "completed".to_owned();
-    opname.completed_by = Some(user.user_id);
-    opname.completed_at = Some(Utc::now());
-    opname.total_variance_qty = variance_qty;
-    opname.total_variance_value = variance_value;
-    if req.notes.is_some() {
-        opname.notes = req.notes;
-    }
-    db::update(&mut *tx, &opname).await?;
-    tx.commit().await?;
+    stock_opnames::complete(&state.db, user.actor(), id, req.notes).await?;
 
     let opname = load(&state.db, user.company_id, id).await?;
     Ok(success(
@@ -443,17 +361,7 @@ async fn cancel(
     RawId(id): RawId,
 ) -> AppResult<Reply<OpnameResponse>> {
     let id = parse_id(&id, "stock opname")?;
-    let mut opname = db::get(&state.db, user.company_id, id)
-        .await?
-        .ok_or_else(not_found)?;
-    if opname.status != "in_progress" {
-        return Err(AppError::bad_request(
-            "Only in-progress opnames can be cancelled",
-        ));
-    }
-    opname.status = "cancelled".to_owned();
-    opname.cancelled_at = Some(Utc::now());
-    db::update(&state.db, &opname).await?;
+    stock_opnames::cancel(&state.db, user.company_id, id).await?;
 
     let opname = load(&state.db, user.company_id, id).await?;
     Ok(success(

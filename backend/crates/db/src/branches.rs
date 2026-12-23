@@ -3,6 +3,8 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgExecutor, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Branch {
     pub id: i64,
@@ -34,7 +36,7 @@ const COLUMNS: &str = "id, code, name, address, phone, is_active, created_at, up
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<Branch>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -49,7 +51,7 @@ pub async fn get(
 /// Same filters, order (by name), and count as the Go repository.
 pub async fn list(
     db: &sqlx::PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Branch>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
@@ -87,23 +89,23 @@ pub async fn list(
 
 pub async fn code_exists(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     code: &str,
     exclude_id: i64,
 ) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM branches WHERE company_id = $1 AND code = $2 AND id != $3)",
+    sqlx::query_scalar!(
+        "SELECT EXISTS(SELECT 1 FROM branches WHERE company_id = $1 AND code = $2 AND id != $3) AS \"exists!\"",
+        company_id.0,
+        code,
+        exclude_id
     )
-    .bind(company_id)
-    .bind(code)
-    .bind(exclude_id)
     .fetch_one(db)
     .await
 }
 
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     b: &BranchInput<'_>,
 ) -> sqlx::Result<Branch> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -122,7 +124,7 @@ pub async fn create(
 
 pub async fn update(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     b: &BranchInput<'_>,
 ) -> sqlx::Result<Option<Branch>> {
@@ -142,19 +144,23 @@ pub async fn update(
 }
 
 /// `true` if a row was deleted.
-pub async fn delete(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<bool> {
-    let res = sqlx::query("DELETE FROM branches WHERE company_id = $1 AND id = $2")
-        .bind(company_id)
-        .bind(id)
-        .execute(db)
-        .await?;
+pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
+    let res = sqlx::query!(
+        "DELETE FROM branches WHERE company_id = $1 AND id = $2",
+        company_id.0,
+        id
+    )
+    .execute(db)
+    .await?;
     Ok(res.rows_affected() > 0)
 }
 
 /// The owner of a branch, for telling "unknown" from "another company's".
-pub async fn owner(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<Option<i64>> {
-    sqlx::query_scalar("SELECT company_id FROM branches WHERE id = $1")
-        .bind(id)
-        .fetch_optional(db)
-        .await
+pub async fn owner(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<Option<CompanyId>> {
+    sqlx::query_scalar!(
+        "SELECT company_id AS \"company_id: CompanyId\" FROM branches WHERE id = $1",
+        id
+    )
+    .fetch_optional(db)
+    .await
 }

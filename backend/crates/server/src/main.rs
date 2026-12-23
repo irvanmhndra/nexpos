@@ -8,10 +8,7 @@ use nexpos_http::{
     mail::{Mailer, SmtpConfig},
     storage::{Storage, StorageConfig},
 };
-use sqlx::{
-    Executor,
-    postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
-};
+use sqlx::postgres::{PgConnectOptions, PgSslMode};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -123,21 +120,7 @@ async fn main() -> anyhow::Result<()> {
         tracing_subscriber::fmt().with_env_filter(filter).init();
     }
 
-    // Lazy: the server starts even while Postgres is down, and /health reports
-    // it, instead of crash-looping like the Go API does on a failed connect.
-    //
-    // sqlx starts every session in UTC; Go's sessions use the database's TimeZone.
-    // SQL such as `DATE(created_at)` depends on it, so match Go.
-    let session_zone = format!("SET TIME ZONE '{}'", config.timezone.name());
-    let db = PgPoolOptions::new()
-        .max_connections(25)
-        .acquire_timeout(Duration::from_secs(5))
-        .max_lifetime(Duration::from_secs(5 * 60))
-        .after_connect(move |conn, _| {
-            let sql = session_zone.clone();
-            Box::pin(async move { conn.execute(sqlx::AssertSqlSafe(sql)).await.map(|_| ()) })
-        })
-        .connect_lazy_with(config.db);
+    let db = nexpos_db::connect(config.db, config.timezone.name());
 
     let listener = TcpListener::bind(("0.0.0.0", config.port)).await?;
     tracing::info!(port = config.port, "nexpos-server listening");

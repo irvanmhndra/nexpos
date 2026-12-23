@@ -11,7 +11,8 @@ use axum::{
     http::{Method, StatusCode, header, request::Parts},
 };
 use chrono::Utc;
-use nexpos_db::auth as db;
+use nexpos_app::Actor;
+use nexpos_db::{CompanyId, auth as db};
 use nexpos_domain::auth::hash_token;
 use serde::de::DeserializeOwned;
 
@@ -317,10 +318,21 @@ pub struct AuthUser {
     /// The session this request was made with.
     pub session_id: i64,
     pub user_id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: Option<i64>,
     /// The platform staff member who opened this session, for support sessions.
     pub impersonated_by: Option<i64>,
+}
+
+impl AuthUser {
+    /// Go behavior kept: a session without a branch works in branch 1.
+    pub fn actor(&self) -> Actor {
+        Actor {
+            company_id: self.company_id,
+            branch_id: self.branch_id.unwrap_or(1),
+            user_id: self.user_id,
+        }
+    }
 }
 
 /// What a support session may call besides GET: requests that only compute.

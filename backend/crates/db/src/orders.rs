@@ -4,27 +4,33 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
+use nexpos_domain::status::{FulfillmentType, OrderStatus, PaymentState, PaymentStatus};
 use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder, types::Json};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Order {
     pub id: i64,
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub order_no: String,
     pub customer_id: Option<i64>,
     pub cashier_id: i64,
-    pub status: String,
+    #[sqlx(try_from = "String")]
+    pub status: OrderStatus,
     pub total_amount: Decimal,
     pub total_discount: Decimal,
     pub total_tax: Decimal,
     pub grand_total: Decimal,
     pub applied_promotions: Option<Json<Value>>,
     pub notes: Option<String>,
-    pub payment_status: String,
-    pub fulfillment_type: String,
+    #[sqlx(try_from = "String")]
+    pub payment_status: PaymentStatus,
+    #[sqlx(try_from = "String")]
+    pub fulfillment_type: FulfillmentType,
     pub fulfillment_status: Option<String>,
     pub shipping_address: Option<String>,
     pub confirmed_at: Option<DateTime<Utc>>,
@@ -66,15 +72,24 @@ pub struct Payment {
     pub method: String,
     pub amount: Decimal,
     pub reference_no: Option<String>,
-    pub status: String,
+    #[sqlx(try_from = "String")]
+    pub status: PaymentState,
     pub refunded_amount: Decimal,
     pub refunded_at: Option<DateTime<Utc>>,
     pub refund_reason: Option<String>,
     pub paid_at: DateTime<Utc>,
 }
 
+/// The promotion an order got, kept as it was at the time.
+pub struct AppliedPromotion<'a> {
+    pub id: i64,
+    pub code: &'a str,
+    pub name: &'a str,
+    pub discount_amount: Decimal,
+}
+
 pub struct NewOrder<'a> {
-    pub company_id: i64,
+    pub company_id: CompanyId,
     pub branch_id: i64,
     pub order_no: &'a str,
     pub customer_id: Option<i64>,
@@ -83,10 +98,9 @@ pub struct NewOrder<'a> {
     pub total_discount: Decimal,
     pub total_tax: Decimal,
     pub grand_total: Decimal,
-    /// JSON text for the `applied_promotions` column.
-    pub applied_promotions: Option<&'a str>,
+    pub applied_promotion: Option<AppliedPromotion<'a>>,
     pub notes: Option<&'a str>,
-    pub fulfillment_type: &'a str,
+    pub fulfillment_type: FulfillmentType,
     pub fulfillment_status: Option<&'a str>,
     pub shipping_address: Option<&'a str>,
     /// Canonical UUID text.
@@ -136,7 +150,11 @@ const ITEM_COLUMNS: &str = "id, order_id, product_id, product_variant_id, sku, p
 const PAYMENT_COLUMNS: &str = "id, order_id, method, amount, reference_no, status, refunded_amount, \
      refunded_at, refund_reason, paid_at";
 
-pub async fn get(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<Option<Order>> {
+pub async fn get(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    id: i64,
+) -> sqlx::Result<Option<Order>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM orders WHERE id = $1 AND company_id = $2"
     )))
@@ -150,7 +168,7 @@ pub async fn get(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Res
 /// order run one after another.
 pub async fn lock(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<Order>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -166,7 +184,7 @@ pub async fn lock(
 /// bound as text and cast, so an unparseable one is an error from Postgres.
 pub async fn list(
     db: &PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Order>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
@@ -214,63 +232,70 @@ pub async fn list(
 }
 
 pub async fn create(db: impl PgExecutor<'_>, o: &NewOrder<'_>) -> sqlx::Result<i64> {
-    sqlx::query_scalar(
+    sqlx::query_scalar!(
         "INSERT INTO orders (company_id, branch_id, order_no, customer_id, cashier_id, status, \
              total_amount, total_discount, total_tax, grand_total, applied_promotions, notes, \
              payment_status, fulfillment_type, fulfillment_status, shipping_address, offline_id) \
-         VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9, $10::jsonb, $11, 'unpaid', $12, $13, $14, $15::uuid) \
+         VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9, \
+             CASE WHEN $10::bigint IS NOT NULL THEN jsonb_build_object( \
+                 'id', $10::bigint, 'code', $16::text, 'name', $17::text, \
+                 'discount_amount', trim_scale($18::numeric)) END, \
+             $11, 'unpaid', $12, $13, $14, $15::text::uuid) \
          RETURNING id",
+        o.company_id.0,
+        o.branch_id,
+        o.order_no,
+        o.customer_id,
+        o.cashier_id,
+        o.total_amount,
+        o.total_discount,
+        o.total_tax,
+        o.grand_total,
+        o.applied_promotion.as_ref().map(|p| p.id),
+        o.notes,
+        o.fulfillment_type.as_str(),
+        o.fulfillment_status,
+        o.shipping_address,
+        o.offline_id,
+        o.applied_promotion.as_ref().map(|p| p.code),
+        o.applied_promotion.as_ref().map(|p| p.name),
+        o.applied_promotion.as_ref().map(|p| p.discount_amount)
     )
-    .bind(o.company_id)
-    .bind(o.branch_id)
-    .bind(o.order_no)
-    .bind(o.customer_id)
-    .bind(o.cashier_id)
-    .bind(o.total_amount)
-    .bind(o.total_discount)
-    .bind(o.total_tax)
-    .bind(o.grand_total)
-    .bind(o.applied_promotions)
-    .bind(o.notes)
-    .bind(o.fulfillment_type)
-    .bind(o.fulfillment_status)
-    .bind(o.shipping_address)
-    .bind(o.offline_id)
     .fetch_one(db)
     .await
 }
 
 /// Saves everything a transition can change, like the Go `Update`.
 pub async fn update(db: impl PgExecutor<'_>, o: &Order) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE orders SET customer_id = $1, status = $2, total_amount = $3, total_discount = $4, \
              total_tax = $5, grand_total = $6, notes = $7, payment_status = $8, fulfillment_type = $9, \
              fulfillment_status = $10, shipping_address = $11, confirmed_at = $12, paid_at = $13, \
              completed_at = $14, cancelled_at = $15, voided_at = $16, cancel_reason = $17, \
              void_reason = $18, synced_at = $19, updated_at = NOW() \
          WHERE id = $20 AND company_id = $21",
+        o.customer_id,
+        o.status.as_str(),
+        o.total_amount,
+        o.total_discount,
+        o.total_tax,
+        o.grand_total,
+        o.notes.as_deref(),
+        o.payment_status.as_str(),
+        o.fulfillment_type.as_str(),
+        o.fulfillment_status.as_deref(),
+        o.shipping_address.as_deref(),
+        o.confirmed_at,
+        o.paid_at,
+        o.completed_at,
+        o.cancelled_at,
+        o.voided_at,
+        o.cancel_reason.as_deref(),
+        o.void_reason.as_deref(),
+        o.synced_at,
+        o.id,
+        o.company_id.0
     )
-    .bind(o.customer_id)
-    .bind(&o.status)
-    .bind(o.total_amount)
-    .bind(o.total_discount)
-    .bind(o.total_tax)
-    .bind(o.grand_total)
-    .bind(&o.notes)
-    .bind(&o.payment_status)
-    .bind(&o.fulfillment_type)
-    .bind(&o.fulfillment_status)
-    .bind(&o.shipping_address)
-    .bind(o.confirmed_at)
-    .bind(o.paid_at)
-    .bind(o.completed_at)
-    .bind(o.cancelled_at)
-    .bind(o.voided_at)
-    .bind(&o.cancel_reason)
-    .bind(&o.void_reason)
-    .bind(o.synced_at)
-    .bind(o.id)
-    .bind(o.company_id)
     .execute(db)
     .await?;
     Ok(())
@@ -279,17 +304,17 @@ pub async fn update(db: impl PgExecutor<'_>, o: &Order) -> sqlx::Result<()> {
 /// `ORD-<prefix>-NNNN`: one past the highest number of the day for the branch.
 pub async fn next_order_no(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     branch_id: i64,
     date_prefix: &str,
 ) -> String {
-    let next: i32 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(CAST(SUBSTRING(order_no FROM '[0-9]+$') AS INTEGER)), 0) + 1 \
+    let next: i32 = sqlx::query_scalar!(
+        "SELECT COALESCE(MAX(CAST(SUBSTRING(order_no FROM '[0-9]+$') AS INTEGER)), 0) + 1 AS \"next!\" \
          FROM orders WHERE company_id = $1 AND branch_id = $2 AND order_no LIKE $3",
+        company_id.0,
+        branch_id,
+        format!("ORD-{date_prefix}-%")
     )
-    .bind(company_id)
-    .bind(branch_id)
-    .bind(format!("ORD-{date_prefix}-%"))
     .fetch_one(db)
     .await
     .unwrap_or(1);
@@ -297,34 +322,33 @@ pub async fn next_order_no(
 }
 
 pub async fn create_item(db: impl PgExecutor<'_>, i: &NewItem<'_>) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO order_items (order_id, product_id, product_variant_id, sku, product_name, \
              variant_name, variant_attributes, unit_price, unit_cost, quantity, discount_amount, \
              tax_amount, subtotal, cogs_amount) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::bigint, $11, $12, $13, $14)",
+        i.order_id,
+        i.product_id,
+        i.product_variant_id,
+        i.sku,
+        i.product_name,
+        i.variant_name,
+        i.variant_attributes as _,
+        i.unit_price,
+        i.unit_cost,
+        i.quantity,
+        i.discount_amount,
+        i.tax_amount,
+        i.subtotal,
+        i.cogs_amount
     )
-    .bind(i.order_id)
-    .bind(i.product_id)
-    .bind(i.product_variant_id)
-    .bind(i.sku)
-    .bind(i.product_name)
-    .bind(i.variant_name)
-    .bind(i.variant_attributes)
-    .bind(i.unit_price)
-    .bind(i.unit_cost)
-    .bind(i.quantity)
-    .bind(i.discount_amount)
-    .bind(i.tax_amount)
-    .bind(i.subtotal)
-    .bind(i.cogs_amount)
     .execute(db)
     .await?;
     Ok(())
 }
 
 pub async fn delete_items(db: impl PgExecutor<'_>, order_id: i64) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM order_items WHERE order_id = $1")
-        .bind(order_id)
+    sqlx::query!("DELETE FROM order_items WHERE order_id = $1", order_id)
         .execute(db)
         .await?;
     Ok(())
@@ -377,29 +401,33 @@ pub async fn payments_by_order(
 
 pub async fn customer_names(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     ids: &[i64],
 ) -> sqlx::Result<HashMap<i64, String>> {
-    let rows: Vec<(i64, String)> =
-        sqlx::query_as("SELECT id, name FROM customers WHERE company_id = $1 AND id = ANY($2)")
-            .bind(company_id)
-            .bind(ids)
-            .fetch_all(db)
-            .await?;
+    let rows = sqlx::query!(
+        "SELECT id, name FROM customers WHERE company_id = $1 AND id = ANY($2)",
+        company_id.0,
+        ids
+    )
+    .map(|r| (r.id, r.name))
+    .fetch_all(db)
+    .await?;
     Ok(rows.into_iter().collect())
 }
 
 pub async fn user_names(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     ids: &[i64],
 ) -> sqlx::Result<HashMap<i64, String>> {
-    let rows: Vec<(i64, String)> =
-        sqlx::query_as("SELECT id, name FROM users WHERE company_id = $1 AND id = ANY($2)")
-            .bind(company_id)
-            .bind(ids)
-            .fetch_all(db)
-            .await?;
+    let rows = sqlx::query!(
+        "SELECT id, name FROM users WHERE company_id = $1 AND id = ANY($2)",
+        company_id.0,
+        ids
+    )
+    .map(|r| (r.id, r.name))
+    .fetch_all(db)
+    .await?;
     Ok(rows.into_iter().collect())
 }
 
@@ -411,15 +439,15 @@ pub async fn create_payment(
     reference_no: Option<&str>,
     paid_at: DateTime<Utc>,
 ) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO payments (order_id, method, amount, reference_no, status, paid_at) \
          VALUES ($1, $2, $3, $4, 'completed', $5)",
+        order_id,
+        method,
+        amount,
+        reference_no,
+        paid_at
     )
-    .bind(order_id)
-    .bind(method)
-    .bind(amount)
-    .bind(reference_no)
-    .bind(paid_at)
     .execute(db)
     .await?;
     Ok(())
@@ -437,26 +465,26 @@ pub async fn lock_payment(db: impl PgExecutor<'_>, id: i64) -> sqlx::Result<Opti
 }
 
 pub async fn update_payment(db: impl PgExecutor<'_>, p: &Payment) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE payments SET status = $1, refunded_amount = $2, refunded_at = $3, refund_reason = $4 \
          WHERE id = $5",
+        p.status.as_str(),
+        p.refunded_amount,
+        p.refunded_at,
+        p.refund_reason.as_deref(),
+        p.id
     )
-    .bind(&p.status)
-    .bind(p.refunded_amount)
-    .bind(p.refunded_at)
-    .bind(&p.refund_reason)
-    .bind(p.id)
     .execute(db)
     .await?;
     Ok(())
 }
 
 pub async fn total_paid(db: impl PgExecutor<'_>, order_id: i64) -> sqlx::Result<Decimal> {
-    sqlx::query_scalar(
-        "SELECT COALESCE(SUM(amount - refunded_amount), 0) FROM payments \
+    sqlx::query_scalar!(
+        "SELECT COALESCE(SUM(amount - refunded_amount), 0) AS \"total!\" FROM payments \
          WHERE order_id = $1 AND status != 'failed'",
+        order_id
     )
-    .bind(order_id)
     .fetch_one(db)
     .await
 }
@@ -468,15 +496,15 @@ pub async fn cash_total(
     from: DateTime<Utc>,
     to: DateTime<Utc>,
 ) -> sqlx::Result<Decimal> {
-    sqlx::query_scalar(
-        "SELECT COALESCE(SUM(p.amount - p.refunded_amount), 0) \
+    sqlx::query_scalar!(
+        "SELECT COALESCE(SUM(p.amount - p.refunded_amount), 0) AS \"total!\" \
          FROM payments p JOIN orders o ON o.id = p.order_id \
          WHERE o.branch_id = $1 AND p.method = 'cash' AND p.status != 'failed' \
            AND p.paid_at >= $2 AND p.paid_at < $3",
+        branch_id,
+        from,
+        to
     )
-    .bind(branch_id)
-    .bind(from)
-    .bind(to)
     .fetch_one(db)
     .await
 }

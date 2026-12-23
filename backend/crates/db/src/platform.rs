@@ -9,6 +9,8 @@ use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder, types::Json};
 
+use crate::CompanyId;
+
 /// Which companies a staff member may see.
 #[derive(Debug, Clone, Copy)]
 pub struct Scope {
@@ -98,16 +100,16 @@ pub async fn create_staff(
 
 /// Saves the editable fields of `staff`.
 pub async fn update_staff(db: impl PgExecutor<'_>, staff: &Staff) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE platform_users SET name = $1, role = $2, all_companies = $3, is_active = $4, \
              password_hash = $5, updated_at = NOW() WHERE id = $6",
+        &staff.name,
+        &staff.role,
+        staff.all_companies,
+        staff.is_active,
+        &staff.password_hash,
+        staff.id
     )
-    .bind(&staff.name)
-    .bind(&staff.role)
-    .bind(staff.all_companies)
-    .bind(staff.is_active)
-    .bind(&staff.password_hash)
-    .bind(staff.id)
     .execute(db)
     .await?;
     Ok(())
@@ -119,16 +121,18 @@ pub async fn set_companies(
     staff_id: i64,
     company_ids: &[i64],
 ) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM platform_user_companies WHERE platform_user_id = $1")
-        .bind(staff_id)
-        .execute(&mut *conn)
-        .await?;
-    sqlx::query(
+    sqlx::query!(
+        "DELETE FROM platform_user_companies WHERE platform_user_id = $1",
+        staff_id
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
         "INSERT INTO platform_user_companies (platform_user_id, company_id) \
          SELECT $1, id FROM companies WHERE id = ANY($2)",
+        staff_id,
+        company_ids
     )
-    .bind(staff_id)
-    .bind(company_ids)
     .execute(&mut *conn)
     .await?;
     Ok(())
@@ -136,21 +140,24 @@ pub async fn set_companies(
 
 /// How many of these ids are real companies.
 pub async fn count_companies(db: impl PgExecutor<'_>, ids: &[i64]) -> sqlx::Result<i64> {
-    sqlx::query_scalar("SELECT COUNT(*) FROM companies WHERE id = ANY($1)")
-        .bind(ids)
-        .fetch_one(db)
-        .await
+    sqlx::query_scalar!(
+        "SELECT COUNT(*) AS \"count!\" FROM companies WHERE id = ANY($1)",
+        ids
+    )
+    .fetch_one(db)
+    .await
 }
 
 pub async fn companies_of(
     db: impl PgExecutor<'_>,
     staff_ids: &[i64],
 ) -> sqlx::Result<HashMap<i64, Vec<i64>>> {
-    let rows: Vec<(i64, i64)> = sqlx::query_as(
+    let rows = sqlx::query!(
         "SELECT platform_user_id, company_id FROM platform_user_companies \
          WHERE platform_user_id = ANY($1) ORDER BY company_id",
+        staff_ids
     )
-    .bind(staff_ids)
+    .map(|r| (r.platform_user_id, r.company_id))
     .fetch_all(db)
     .await?;
     let mut by_staff: HashMap<i64, Vec<i64>> = HashMap::new();
@@ -167,25 +174,27 @@ pub async fn record_failed_login(
     max: i32,
     lock_minutes: i32,
 ) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE platform_users SET failed_logins = failed_logins + 1, \
              locked_until = CASE WHEN failed_logins + 1 >= $2 \
                  THEN NOW() + make_interval(mins => $3) ELSE locked_until END \
          WHERE id = $1",
+        staff_id,
+        max,
+        lock_minutes
     )
-    .bind(staff_id)
-    .bind(max)
-    .bind(lock_minutes)
     .execute(db)
     .await?;
     Ok(())
 }
 
 pub async fn clear_failed_logins(db: impl PgExecutor<'_>, staff_id: i64) -> sqlx::Result<()> {
-    sqlx::query("UPDATE platform_users SET failed_logins = 0, locked_until = NULL WHERE id = $1")
-        .bind(staff_id)
-        .execute(db)
-        .await?;
+    sqlx::query!(
+        "UPDATE platform_users SET failed_logins = 0, locked_until = NULL WHERE id = $1",
+        staff_id
+    )
+    .execute(db)
+    .await?;
     Ok(())
 }
 
@@ -199,15 +208,15 @@ pub async fn insert_session(
     ip_address: &str,
     user_agent: &str,
 ) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO platform_sessions (platform_user_id, token_hash, expires_at, ip_address, user_agent) \
          VALUES ($1, $2, $3, $4, $5)",
+        staff_id,
+        token_hash,
+        expires_at,
+        ip_address,
+        user_agent
     )
-    .bind(staff_id)
-    .bind(token_hash)
-    .bind(expires_at)
-    .bind(ip_address)
-    .bind(user_agent)
     .execute(db)
     .await?;
     Ok(())
@@ -218,31 +227,36 @@ pub async fn staff_by_token(
     db: impl PgExecutor<'_>,
     token_hash: &str,
 ) -> sqlx::Result<Option<Staff>> {
-    sqlx::query_as(
+    sqlx::query_as!(
+        Staff,
         "UPDATE platform_sessions s SET last_used_at = NOW() FROM platform_users u \
          WHERE s.token_hash = $1 AND NOT s.is_revoked AND s.expires_at > NOW() \
            AND u.id = s.platform_user_id AND u.is_active \
          RETURNING u.id, u.email, u.name, u.password_hash, u.role, u.all_companies, u.is_active, \
              u.failed_logins, u.locked_until, u.created_at, u.updated_at",
+        token_hash
     )
-    .bind(token_hash)
     .fetch_optional(db)
     .await
 }
 
 pub async fn revoke_session(db: impl PgExecutor<'_>, token_hash: &str) -> sqlx::Result<()> {
-    sqlx::query("UPDATE platform_sessions SET is_revoked = true WHERE token_hash = $1")
-        .bind(token_hash)
-        .execute(db)
-        .await?;
+    sqlx::query!(
+        "UPDATE platform_sessions SET is_revoked = true WHERE token_hash = $1",
+        token_hash
+    )
+    .execute(db)
+    .await?;
     Ok(())
 }
 
 pub async fn revoke_sessions_of(db: impl PgExecutor<'_>, staff_id: i64) -> sqlx::Result<()> {
-    sqlx::query("UPDATE platform_sessions SET is_revoked = true WHERE platform_user_id = $1")
-        .bind(staff_id)
-        .execute(db)
-        .await?;
+    sqlx::query!(
+        "UPDATE platform_sessions SET is_revoked = true WHERE platform_user_id = $1",
+        staff_id
+    )
+    .execute(db)
+    .await?;
     Ok(())
 }
 
@@ -250,7 +264,7 @@ pub async fn revoke_sessions_of(db: impl PgExecutor<'_>, staff_id: i64) -> sqlx:
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct CompanyRow {
-    pub id: i64,
+    pub id: CompanyId,
     pub code: String,
     pub name: String,
     pub is_active: bool,
@@ -318,7 +332,8 @@ pub async fn list_companies(
     Ok((rows.build_query_as().fetch_all(db).await?, total))
 }
 
-/// One company, or `None` when it doesn't exist or is outside the scope.
+/// One company, or `None` when it doesn't exist or is outside the scope. This is
+/// how an id from a staff member's request becomes a `CompanyId`.
 pub async fn company(db: &PgPool, scope: Scope, id: i64) -> sqlx::Result<Option<CompanyRow>> {
     let mut q = QueryBuilder::new(COMPANY_SELECT);
     q.push(" AND c.id = ").push_bind(id);
@@ -329,21 +344,21 @@ pub async fn company(db: &PgPool, scope: Scope, id: i64) -> sqlx::Result<Option<
 /// Sets `is_active` and returns whether it changed.
 pub async fn set_company_active(
     db: impl PgExecutor<'_>,
-    id: i64,
+    id: CompanyId,
     active: bool,
 ) -> sqlx::Result<bool> {
-    let changed = sqlx::query(
+    let changed = sqlx::query!(
         "UPDATE companies SET is_active = $2, updated_at = NOW() WHERE id = $1 AND is_active <> $2",
+        id.0,
+        active
     )
-    .bind(id)
-    .bind(active)
     .execute(db)
     .await?
     .rows_affected();
     Ok(changed > 0)
 }
 
-#[derive(Debug, Clone, sqlx::FromRow)]
+#[derive(Debug, Clone)]
 pub struct CompanyUser {
     pub id: i64,
     pub name: String,
@@ -356,17 +371,18 @@ pub struct CompanyUser {
 /// The account support sessions run as: the owner, else the oldest active user.
 pub async fn primary_user(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
 ) -> sqlx::Result<Option<CompanyUser>> {
-    sqlx::query_as(
-        "SELECT u.id, u.name, u.email, COALESCE(r.code, 'user') AS role, \
+    sqlx::query_as!(
+        CompanyUser,
+        "SELECT u.id, u.name, u.email, COALESCE(r.code, 'user') AS \"role!\", \
              (SELECT ub.branch_id FROM user_branches ub WHERE ub.user_id = u.id \
               ORDER BY ub.is_default DESC, ub.branch_id LIMIT 1) AS branch_id \
          FROM users u LEFT JOIN roles r ON r.id = u.role_id \
          WHERE u.company_id = $1 AND u.status = 'active' \
          ORDER BY (r.code = 'owner') DESC NULLS LAST, u.id LIMIT 1",
+        company_id.0
     )
-    .bind(company_id)
     .fetch_optional(db)
     .await
 }
@@ -375,17 +391,17 @@ pub async fn mark_impersonation(
     db: impl PgExecutor<'_>,
     session_id: i64,
     staff_id: i64,
-    company_id: i64,
+    company_id: CompanyId,
     reason: &str,
 ) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO platform_impersonations (session_id, platform_user_id, company_id, reason) \
          VALUES ($1, $2, $3, $4)",
+        session_id,
+        staff_id,
+        company_id.0,
+        reason
     )
-    .bind(session_id)
-    .bind(staff_id)
-    .bind(company_id)
-    .bind(reason)
     .execute(db)
     .await?;
     Ok(())
@@ -397,7 +413,7 @@ pub struct NewAudit<'a> {
     pub staff_id: i64,
     pub actor_email: &'a str,
     pub action: &'a str,
-    pub company_id: Option<i64>,
+    pub company_id: Option<CompanyId>,
     pub target_type: &'a str,
     pub target_id: Option<i64>,
     pub reason: &'a str,
@@ -407,21 +423,21 @@ pub struct NewAudit<'a> {
 }
 
 pub async fn record_audit(db: impl PgExecutor<'_>, a: NewAudit<'_>) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO platform_audit_logs (platform_user_id, actor_email, action, company_id, \
              target_type, target_id, reason, before, after, ip_address) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        a.staff_id,
+        a.actor_email,
+        a.action,
+        a.company_id.map(|id| id.0),
+        a.target_type,
+        a.target_id,
+        a.reason,
+        a.before.map(Json) as _,
+        a.after.map(Json) as _,
+        a.ip_address
     )
-    .bind(a.staff_id)
-    .bind(a.actor_email)
-    .bind(a.action)
-    .bind(a.company_id)
-    .bind(a.target_type)
-    .bind(a.target_id)
-    .bind(a.reason)
-    .bind(a.before.map(Json))
-    .bind(a.after.map(Json))
-    .bind(a.ip_address)
     .execute(db)
     .await?;
     Ok(())

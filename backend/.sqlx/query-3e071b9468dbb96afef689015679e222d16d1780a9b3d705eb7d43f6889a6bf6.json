@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO platform_audit_logs (platform_user_id, actor_email, action, company_id, target_type, target_id, reason, before, after, ip_address) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Varchar",
+        "Varchar",
+        "Int8",
+        "Varchar",
+        "Int8",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e071b9468dbb96afef689015679e222d16d1780a9b3d705eb7d43f6889a6bf6"
+}

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(oi.product_id, 0) AS \"product_id!\", oi.product_name, SUM(oi.quantity)::bigint AS \"total_sold!\", SUM(oi.subtotal) AS \"total_amount!\" FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.company_id = $1 AND o.created_at >= $2::text::date AND o.created_at < ($3::text::date + interval '1 day') AND o.status = 'completed' GROUP BY oi.product_id, oi.product_name ORDER BY \"total_sold!\" DESC LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "product_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "order_items",
+            "name": "product_name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "total_sold!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "total_amount!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "ca33a14ea6e4ac66aa2e24596798d0d747f8b97b71cdd8649bac9dfec5408a2c"
+}

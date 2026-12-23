@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT company_id AS \"company_id: CompanyId\" FROM branches WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "company_id: CompanyId",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "branches",
+            "name": "company_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8ad94676b57d0dc901ae10290906dfd72c49e689aae1b93dddbb1a7dfdccc0d0"
+}

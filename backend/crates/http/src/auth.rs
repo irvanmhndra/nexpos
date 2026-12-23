@@ -9,7 +9,10 @@ use axum::{
     routing::post,
 };
 use chrono::Utc;
-use nexpos_db::auth::{self as db, NewSession, Session};
+use nexpos_db::{
+    CompanyId,
+    auth::{self as db, NewSession, Session},
+};
 use nexpos_domain::auth as rules;
 use serde::{Deserialize, Serialize};
 
@@ -91,6 +94,16 @@ struct Info {
     id: i64,
     code: String,
     name: String,
+}
+
+impl From<db::Company> for Info {
+    fn from(c: db::Company) -> Self {
+        Self {
+            id: c.id.into(),
+            code: c.code,
+            name: c.name,
+        }
+    }
 }
 
 impl From<db::Named> for Info {
@@ -465,7 +478,7 @@ impl Tokens {
     fn session<'a>(
         &'a self,
         user_id: i64,
-        company_id: i64,
+        company_id: CompanyId,
         branch_id: Option<i64>,
         client: &'a ClientInfo,
     ) -> NewSession<'a> {

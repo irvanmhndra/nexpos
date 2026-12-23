@@ -283,7 +283,7 @@ struct CompanyResponse {
 impl From<CompanyRow> for CompanyResponse {
     fn from(c: CompanyRow) -> Self {
         Self {
-            id: c.id,
+            id: c.id.into(),
             code: c.code,
             name: c.name,
             is_active: c.is_active,
@@ -355,11 +355,11 @@ async fn set_active(
     user.require(Permission::SuspendCompany)?;
     let id = parse_id(&id, "company")?;
     let reason = req.validated()?;
-    visible_company(&state, &user, id).await?;
+    let company = visible_company(&state, &user, id).await?;
 
     // The change and its audit line commit together, or not at all.
     let mut tx = state.db.begin().await?;
-    if !db::set_company_active(&mut *tx, id, active).await? {
+    if !db::set_company_active(&mut *tx, company.id, active).await? {
         return Err(AppError::bad_request(if active {
             "Company is already active"
         } else {
@@ -376,7 +376,7 @@ async fn set_active(
             } else {
                 "company.suspend"
             },
-            company_id: Some(id),
+            company_id: Some(company.id),
             target_type: "company",
             target_id: Some(id),
             reason,
@@ -468,7 +468,7 @@ async fn support_session(
             "Company is suspended; activate it to open a support session",
         ));
     }
-    let owner = db::primary_user(&state.db, id)
+    let owner = db::primary_user(&state.db, company.id)
         .await?
         .ok_or_else(|| AppError::bad_request("Company has no active user to open a session as"))?;
 
@@ -483,7 +483,7 @@ async fn support_session(
         &mut *tx,
         &NewSession {
             user_id: owner.id,
-            company_id: id,
+            company_id: company.id,
             branch_id: owner.branch_id,
             access_token_hash: &hash_token(&access),
             access_token_expires_at: expires,
@@ -495,14 +495,14 @@ async fn support_session(
         },
     )
     .await?;
-    db::mark_impersonation(&mut *tx, session_id, user.id, id, reason).await?;
+    db::mark_impersonation(&mut *tx, session_id, user.id, company.id, reason).await?;
     db::record_audit(
         &mut *tx,
         NewAudit {
             staff_id: user.id,
             actor_email: &user.email,
             action: "company.support_session",
-            company_id: Some(id),
+            company_id: Some(company.id),
             target_type: "user",
             target_id: Some(owner.id),
             reason,
@@ -528,7 +528,7 @@ async fn support_session(
                 email: owner.email,
                 role: owner.role,
                 company: Named {
-                    id: company.id,
+                    id: company.id.into(),
                     code: company.code,
                     name: company.name,
                 },

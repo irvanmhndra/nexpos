@@ -8,10 +8,12 @@ use axum::{
     routing::{get, post, put},
 };
 use chrono::{DateTime, Datelike, Local, TimeZone, Utc};
+use nexpos_app::branches;
 use nexpos_db::{
     products,
     stock::{self as db, InventoryFilter, InventoryRow, MovementFilter, MovementRow, NewMovement},
 };
+use nexpos_domain::status::MovementKind;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -173,6 +175,7 @@ async fn adjust(
         )
         .int("quantity", quantity, &[Rule::Required, Rule::Min(1)])
         .finish()?;
+    let kind: MovementKind = kind.parse().map_err(anyhow::Error::new)?;
 
     if products::variant_for_company(&state.db, user.company_id, variant_id)
         .await?
@@ -180,17 +183,19 @@ async fn adjust(
     {
         return Err(variant_not_found());
     }
-    crate::branches::check_owned(&state.db, user.company_id, branch_id).await?;
+    branches::check_owned(&state.db, user.company_id, branch_id).await?;
 
     // The new quantity is computed from the locked row, so a concurrent change
     // waits rather than being overwritten.
     let mut tx = state.db.begin().await?;
     let current = i64::from(db::lock(&mut tx, variant_id, branch_id).await?.quantity);
     let after = match kind {
-        "IN" => current + quantity,
-        "OUT" if current < quantity => return Err(AppError::bad_request("Insufficient stock")),
-        "OUT" => current - quantity,
-        _ => quantity,
+        MovementKind::In => current + quantity,
+        MovementKind::Out if current < quantity => {
+            return Err(AppError::bad_request("Insufficient stock"));
+        }
+        MovementKind::Out => current - quantity,
+        MovementKind::Adjust => quantity,
     };
     db::record_movement(
         &mut *tx,
@@ -247,7 +252,7 @@ async fn update_min_stock(
     {
         return Err(variant_not_found());
     }
-    crate::branches::check_owned(&state.db, user.company_id, branch_id).await?;
+    branches::check_owned(&state.db, user.company_id, branch_id).await?;
     db::set_min_quantity(&state.db, variant_id, branch_id, min_quantity).await?;
     Ok(success_message(
         StatusCode::OK,

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/domain", "crates/db", "crates/http", "crates/server"]
+members = ["crates/domain", "crates/db", "crates/app", "crates/http", "crates/server"]
 
 [workspace.package]
 edition = "2024"
@@ -33,6 +33,7 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
+nexpos-app = { path = "crates/app" }
 nexpos-db = { path = "crates/db" }
 nexpos-domain = { path = "crates/domain" }
 nexpos-http = { path = "crates/http" }

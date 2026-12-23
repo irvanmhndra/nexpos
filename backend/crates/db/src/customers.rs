@@ -3,6 +3,8 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgExecutor, Postgres, QueryBuilder};
 
+use crate::CompanyId;
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Customer {
     pub id: i64,
@@ -34,7 +36,7 @@ const COLUMNS: &str = "id, code, name, phone, email, is_member, created_at, upda
 
 pub async fn get(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
 ) -> sqlx::Result<Option<Customer>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -49,7 +51,7 @@ pub async fn get(
 /// Same filters, order (newest first), and count as the Go repository.
 pub async fn list(
     db: &sqlx::PgPool,
-    company_id: i64,
+    company_id: CompanyId,
     f: &ListFilter<'_>,
 ) -> sqlx::Result<(Vec<Customer>, i64)> {
     let filter = |q: &mut QueryBuilder<Postgres>| {
@@ -87,23 +89,23 @@ pub async fn list(
 
 pub async fn code_exists(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     code: &str,
     exclude_id: i64,
 ) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM customers WHERE company_id = $1 AND code = $2 AND id != $3)",
+    sqlx::query_scalar!(
+        "SELECT EXISTS(SELECT 1 FROM customers WHERE company_id = $1 AND code = $2 AND id != $3) AS \"exists!\"",
+        company_id.0,
+        code,
+        exclude_id
     )
-    .bind(company_id)
-    .bind(code)
-    .bind(exclude_id)
     .fetch_one(db)
     .await
 }
 
 pub async fn create(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     c: &CustomerInput<'_>,
 ) -> sqlx::Result<Customer> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -122,7 +124,7 @@ pub async fn create(
 
 pub async fn update(
     db: impl PgExecutor<'_>,
-    company_id: i64,
+    company_id: CompanyId,
     id: i64,
     c: &CustomerInput<'_>,
 ) -> sqlx::Result<Option<Customer>> {
@@ -142,11 +144,13 @@ pub async fn update(
 }
 
 /// `true` if a row was deleted.
-pub async fn delete(db: impl PgExecutor<'_>, company_id: i64, id: i64) -> sqlx::Result<bool> {
-    let res = sqlx::query("DELETE FROM customers WHERE company_id = $1 AND id = $2")
-        .bind(company_id)
-        .bind(id)
-        .execute(db)
-        .await?;
+pub async fn delete(db: impl PgExecutor<'_>, company_id: CompanyId, id: i64) -> sqlx::Result<bool> {
+    let res = sqlx::query!(
+        "DELETE FROM customers WHERE company_id = $1 AND id = $2",
+        company_id.0,
+        id
+    )
+    .execute(db)
+    .await?;
     Ok(res.rows_affected() > 0)
 }

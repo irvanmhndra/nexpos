@@ -3,6 +3,7 @@
 
 use axum::{Router, extract::State, http::StatusCode, routing::get};
 use chrono::{DateTime, Utc};
+use nexpos_app::branches;
 use nexpos_db::branches::{self as db, Branch, BranchInput, ListFilter};
 use serde::{Deserialize, Serialize};
 
@@ -193,18 +194,12 @@ async fn destroy(
     ))
 }
 
-/// The check before writing to a branch named in a request: unknown is 404,
-/// another company's is 403.
-pub(crate) async fn check_owned(
-    db: impl sqlx::PgExecutor<'_>,
-    company_id: i64,
-    branch_id: i64,
-) -> AppResult<()> {
-    match db::owner(db, branch_id).await? {
-        None => Err(not_found()),
-        Some(owner) if owner != company_id => Err(AppError::Forbidden(
-            "Branch does not belong to your company".into(),
-        )),
-        Some(_) => Ok(()),
+impl From<branches::Error> for AppError {
+    fn from(err: branches::Error) -> Self {
+        match err {
+            branches::Error::NotFound => Self::not_found(err.to_string()),
+            branches::Error::NotYours => Self::Forbidden(err.to_string()),
+            branches::Error::Database(err) => err.into(),
+        }
     }
 }

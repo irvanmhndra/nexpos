@@ -1188,13 +1188,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
+name = "nexpos-app"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "nexpos-db",
+ "nexpos-domain",
+ "rust_decimal",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nexpos-db"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "nexpos-domain",
  "rust_decimal",
+ "serde",
  "serde_json",
  "sqlx",
+ "tokio",
 ]
 
 [[package]]
@@ -1207,6 +1224,7 @@ dependencies = [
  "rand 0.9.5",
  "rust_decimal",
  "sha2 0.10.9",
+ "thiserror",
 ]
 
 [[package]]
@@ -1221,6 +1239,7 @@ dependencies = [
  "hmac 0.12.1",
  "http-body-util",
  "lettre",
+ "nexpos-app",
  "nexpos-db",
  "nexpos-domain",
  "reqwest",
@@ -1245,6 +1264,7 @@ dependencies = [
  "anyhow",
  "axum",
  "chrono-tz",
+ "nexpos-db",
  "nexpos-http",
  "sqlx",
  "tokio",
