@@ -21,7 +21,38 @@ pub mod stock_opnames;
 pub mod suppliers;
 pub mod users;
 
+use std::time::Duration;
+
 use serde::Serialize;
+use sqlx::{
+    Executor, PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
+
+/// The server's pool. Lazy: the server starts even while Postgres is down, and
+/// `/health` reports it.
+///
+/// The time limits are Postgres's own, because dropping a request doesn't stop
+/// the query it started: a runaway statement would hold its connection, and a
+/// stalled transaction its locks. They are below the HTTP timeout (30s).
+///
+/// sqlx starts every session in UTC; SQL such as `DATE(created_at)` depends on
+/// the business's zone, so each connection is switched to `zone` (an IANA name).
+pub fn connect(options: PgConnectOptions, zone: &str) -> PgPool {
+    let session_zone = format!("SET TIME ZONE '{zone}'");
+    PgPoolOptions::new()
+        .max_connections(25)
+        .acquire_timeout(Duration::from_secs(5))
+        .max_lifetime(Duration::from_secs(5 * 60))
+        .after_connect(move |conn, _| {
+            let sql = session_zone.clone();
+            Box::pin(async move { conn.execute(sqlx::AssertSqlSafe(sql)).await.map(|_| ()) })
+        })
+        .connect_lazy_with(options.options([
+            ("statement_timeout", "15s"),
+            ("idle_in_transaction_session_timeout", "25s"),
+        ]))
+}
 
 /// The tenant a request acts for. It only ever comes out of the database, by way
 /// of a session or a scoped lookup in the platform panel: nothing outside this
