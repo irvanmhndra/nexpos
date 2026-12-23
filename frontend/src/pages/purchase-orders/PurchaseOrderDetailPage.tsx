@@ -31,22 +31,21 @@ function ReceiveModal({
 }: {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: { items: ReceivePOItemInput[]; notes?: string }) => void;
+  onSubmit: (data: { items: ReceivePOItemInput[] }) => void;
   isLoading: boolean;
   items: PurchaseOrderItem[];
 }) {
   const [receivedQtys, setReceivedQtys] = useState<Record<number, string>>(
     Object.fromEntries(items.map(item => [item.id, String(item.quantity - item.received_quantity)]))
   );
-  const [notes, setNotes] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const receiveItems: ReceivePOItemInput[] = items.map(item => ({
-      purchase_order_item_id: item.id,
+      item_id: item.id,
       received_quantity: parseInt(receivedQtys[item.id] || '0') || 0,
     }));
-    onSubmit({ items: receiveItems, notes: notes || undefined });
+    onSubmit({ items: receiveItems });
   };
 
   if (!isOpen) return null;
@@ -128,19 +127,6 @@ function ReceiveModal({
                   </tbody>
                 </table>
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-text-main dark:text-white mb-1">
-                  Catatan
-                </label>
-                <textarea
-                  className="w-full rounded-lg border border-border-light dark:border-border-dark bg-white dark:bg-background-dark px-3 py-2 text-sm text-text-main dark:text-white placeholder:text-text-sub focus:outline-none focus:ring-2 focus:ring-primary"
-                  rows={3}
-                  placeholder="Catatan penerimaan (opsional)"
-                  value={notes}
-                  onChange={e => setNotes(e.target.value)}
-                />
-              </div>
             </div>
 
             <div className="flex items-center justify-end gap-3 p-6 border-t border-border-light dark:border-border-dark">
@@ -166,7 +152,7 @@ export function PurchaseOrderDetailPage() {
   const { data: po, isLoading } = usePurchaseOrder(Number(id));
   const receivePO = useReceivePurchaseOrder();
 
-  const handleReceive = async (data: { items: ReceivePOItemInput[]; notes?: string }) => {
+  const handleReceive = async (data: { items: ReceivePOItemInput[] }) => {
     if (!po) return;
     try {
       await receivePO.mutateAsync({ id: po.id, request: data });

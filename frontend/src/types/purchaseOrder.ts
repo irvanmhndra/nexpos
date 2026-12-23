@@ -48,11 +48,10 @@ export interface CreatePORequest {
 }
 
 export interface ReceivePOItemInput {
-  purchase_order_item_id: number;
+  item_id: number;
   received_quantity: number;
 }
 
 export interface ReceivePORequest {
   items: ReceivePOItemInput[];
-  notes?: string;
 }

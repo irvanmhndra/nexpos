@@ -18,7 +18,6 @@ export interface Expense {
   expense_date: string;
   recorded_by: number | null;
   notes: string | null;
-  category?: ExpenseCategory;
   created_at: string;
   updated_at: string;
 }

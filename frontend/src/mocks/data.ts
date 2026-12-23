@@ -368,7 +368,7 @@ export interface MockStockMovement {
   stock_before: number;
   stock_after: number;
   reference: string | null;
-  notes: string | null;
+  note: string | null;
   created_at: string;
   created_by: string;
 }
@@ -407,7 +407,7 @@ export function generateStockMovement(product: Product, variant: ProductVariant)
     stock_before: stockBefore,
     stock_after: stockAfter,
     reference: references[type],
-    notes: notesByType[type],
+    note: notesByType[type],
     created_at: faker.date.recent({ days: 60 }).toISOString(),
     created_by: faker.helpers.arrayElement(mockUsers).name,
   };

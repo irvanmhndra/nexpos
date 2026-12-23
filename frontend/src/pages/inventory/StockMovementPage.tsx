@@ -218,7 +218,7 @@ export function StockMovementPage() {
                     <td className="px-4 py-4 text-right text-sm text-text-sub dark:text-gray-400">{movement.stock_before}</td>
                     <td className="px-4 py-4 text-right text-sm text-text-main dark:text-white font-medium">{movement.stock_after}</td>
                     <td className="px-4 py-4 text-sm text-text-sub dark:text-gray-400 max-w-48 truncate">
-                      {movement.notes || '-'}
+                      {movement.note || '-'}
                     </td>
                   </tr>
                 ))

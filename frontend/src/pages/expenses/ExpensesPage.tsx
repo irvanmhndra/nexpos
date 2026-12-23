@@ -317,7 +317,7 @@ export function ExpensesPage() {
       header: 'Kategori',
       accessor: (row: Expense) => (
         <span className="text-sm text-text-main dark:text-gray-200">
-          {row.category?.name || '-'}
+          {categories.find(c => c.id === row.category_id)?.name ?? '-'}
         </span>
       ),
     },

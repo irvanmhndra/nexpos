@@ -850,7 +850,7 @@ export const handlers = [
       stock_before: stockBefore,
       stock_after: stockAfter,
       reference: null,
-      notes: body.note || null,
+      note: body.note || null,
       created_at: new Date().toISOString(),
       created_by: 'Admin User',
     };
@@ -1064,7 +1064,7 @@ export const handlers = [
             stock_before: before,
             stock_after: variant.stock,
             reference: opname.opname_number,
-            notes: 'Stock opname',
+            note: 'Stock opname',
             created_at: new Date().toISOString(),
             created_by: 'Admin User',
           });

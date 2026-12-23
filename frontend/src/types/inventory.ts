@@ -37,7 +37,7 @@ export interface StockMovement {
   stock_before: number;
   stock_after: number;
   reference: string | null;
-  notes: string | null;
+  note: string | null;
   created_at: string;
   created_by: string;
 }
