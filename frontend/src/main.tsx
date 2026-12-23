@@ -24,8 +24,8 @@ async function enableMocking() {
 enableMocking().then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <AuthProvider>
-        <QueryProvider>
+      <QueryProvider>
+        <AuthProvider>
           <BranchProvider>
             <RouterProvider router={router} />
             <Toaster
@@ -36,8 +36,8 @@ enableMocking().then(() => {
               }}
             />
           </BranchProvider>
-        </QueryProvider>
-      </AuthProvider>
+        </AuthProvider>
+      </QueryProvider>
     </StrictMode>
   );
 });
