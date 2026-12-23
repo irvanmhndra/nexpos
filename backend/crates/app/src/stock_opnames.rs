@@ -143,7 +143,8 @@ pub async fn count_items(db: &PgPool, actor: Actor, id: i64, counts: Vec<Count>)
 
 /// Sets the branch's stock to what was counted. The opname and each stock row are
 /// locked: completing twice must not apply the count twice, and a sale during
-/// completion must not be lost.
+/// completion must not be lost. Stock is locked in variant order, as in a sale, so
+/// the two can't deadlock.
 pub async fn complete(db: &PgPool, actor: Actor, id: i64, notes: Option<String>) -> Result<()> {
     let mut tx = db.begin().await?;
     let mut opname = lock(&mut tx, actor.company_id, id).await?;
@@ -153,7 +154,9 @@ pub async fn complete(db: &PgPool, actor: Actor, id: i64, notes: Option<String>)
 
     let mut variance_qty = 0;
     let mut variance_value = Decimal::ZERO;
-    for item in db::items_of(&mut *tx, opname.id).await? {
+    let mut items = db::items_of(&mut *tx, opname.id).await?;
+    items.sort_by_key(|item| item.product_variant_id);
+    for item in items {
         let Some(counted) = item.counted_stock else {
             continue;
         };

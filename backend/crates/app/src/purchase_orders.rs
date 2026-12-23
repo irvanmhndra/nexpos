@@ -176,7 +176,7 @@ async fn stock_in(
 
 /// Takes in a delivery, whole or in part. The order and each stock row are locked:
 /// a double receipt, or a receipt racing a sale, must not double-count or lose
-/// stock.
+/// stock. Stock is locked in variant order, as in a sale, so the two can't deadlock.
 pub async fn receive(
     db: &PgPool,
     company_id: CompanyId,
@@ -196,16 +196,20 @@ pub async fn receive(
 
     let mut items = db::items_of(&mut *tx, order.id).await?;
     let index: HashMap<i64, usize> = items.iter().enumerate().map(|(i, it)| (it.id, i)).collect();
-    for line in received {
-        let item = index
-            .get(&line.item_id)
-            .map(|i| &mut items[*i])
-            .ok_or(Error::UnknownItem)?;
-        if let Some(variant_id) = item.product_variant_id.filter(|_| line.quantity > 0) {
-            stock_in(&mut tx, &order, variant_id, item.unit_cost, line.quantity).await?;
+    let mut lines = received
+        .iter()
+        .map(|line| {
+            let position = index.get(&line.item_id).ok_or(Error::UnknownItem)?;
+            Ok((*position, line.quantity))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    lines.sort_by_key(|(position, _)| items[*position].product_variant_id);
+    for (position, quantity) in lines {
+        let item = &mut items[position];
+        if let Some(variant_id) = item.product_variant_id.filter(|_| quantity > 0) {
+            stock_in(&mut tx, &order, variant_id, item.unit_cost, quantity).await?;
         }
-        let total =
-            (i64::from(item.received_quantity) + line.quantity).min(i64::from(item.quantity));
+        let total = (i64::from(item.received_quantity) + quantity).min(i64::from(item.quantity));
         db::set_received(&mut *tx, item.id, total).await?;
         item.received_quantity = i32::try_from(total).unwrap_or_default();
     }

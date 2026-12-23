@@ -45,6 +45,8 @@ pub async fn on_hand(
 }
 
 /// Locks the stock row until the transaction ends, creating it at zero if needed.
+/// A transaction that locks several must go in variant order, or it can deadlock
+/// with another.
 pub async fn lock(
     conn: &mut PgConnection,
     variant_id: i64,
