@@ -1,6 +1,7 @@
 //! What clients send, and the checks on it.
 
 use nexpos_app::orders;
+use nexpos_domain::status::FulfillmentStatus;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 
@@ -10,6 +11,7 @@ use crate::{
 };
 
 pub(super) const FULFILLMENT_TYPES: &str = "counter delivery";
+const FULFILLMENT_STATUSES: &str = "pending processing shipped delivered";
 const PAYMENT_METHODS: &str = "cash debit_card credit_card e_wallet bank_transfer qris";
 
 #[derive(Default, Deserialize)]
@@ -92,7 +94,21 @@ pub(super) struct AddPaymentRequest {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub(super) struct CompleteRequest {
-    pub(super) fulfillment_status: Option<String>,
+    fulfillment_status: Option<String>,
+}
+
+impl CompleteRequest {
+    pub(super) fn fulfillment_status(&self) -> AppResult<Option<FulfillmentStatus>> {
+        let status = self.fulfillment_status.as_deref();
+        Validator::new()
+            .optional(
+                "fulfillment_status",
+                status,
+                &[Rule::OneOf(FULFILLMENT_STATUSES)],
+            )
+            .finish()?;
+        Ok(status.and_then(|text| text.parse().ok()))
+    }
 }
 
 #[derive(Default, Deserialize)]

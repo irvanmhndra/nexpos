@@ -17,7 +17,9 @@ use nexpos_db::{
 };
 use nexpos_domain::{
     pricing::{self, PriceRules, PromoTerms},
-    status::{FulfillmentType, MovementKind, OrderStatus, PaymentState, PaymentStatus},
+    status::{
+        FulfillmentStatus, FulfillmentType, MovementKind, OrderStatus, PaymentState, PaymentStatus,
+    },
 };
 use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgExecutor, PgPool};
@@ -482,7 +484,7 @@ pub async fn create(db: &PgPool, actor: Actor, new: &NewOrder<'_>) -> Result<i64
             }),
             notes: new.notes,
             fulfillment_type: new.fulfillment_type,
-            fulfillment_status: delivery.then_some("pending"),
+            fulfillment_status: delivery.then_some(FulfillmentStatus::Pending.as_str()),
             shipping_address: new.shipping_address,
             offline_id: new.offline_id,
         },
@@ -581,7 +583,7 @@ pub async fn complete(
     db: &PgPool,
     company_id: CompanyId,
     id: i64,
-    fulfillment_status: Option<String>,
+    fulfillment_status: Option<FulfillmentStatus>,
 ) -> Result<()> {
     let mut tx = db.begin().await?;
     let mut order = lock(&mut tx, company_id, id).await?;
@@ -591,8 +593,10 @@ pub async fn complete(
     if order.payment_status != PaymentStatus::Paid {
         return Err(Error::NotPaid);
     }
-    if order.fulfillment_type == FulfillmentType::Delivery && fulfillment_status.is_some() {
-        order.fulfillment_status = fulfillment_status;
+    if let Some(status) = fulfillment_status
+        && order.fulfillment_type == FulfillmentType::Delivery
+    {
+        order.fulfillment_status = Some(status.as_str().to_owned());
     }
     order.status = OrderStatus::Completed;
     order.completed_at = Some(Utc::now());

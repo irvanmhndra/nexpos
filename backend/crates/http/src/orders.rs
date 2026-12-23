@@ -284,7 +284,7 @@ async fn complete(
     JsonBody(req): JsonBody<CompleteRequest>,
 ) -> AppResult<Reply<OrderResponse>> {
     let id = parse_id(&id, "order")?;
-    orders::complete(&state.db, user.company_id, id, req.fulfillment_status).await?;
+    orders::complete(&state.db, user.company_id, id, req.fulfillment_status()?).await?;
 
     let order = load(&state.db, user.company_id, id).await?;
     // Best-effort, like Go: the sale stands even if the snapshot fails.

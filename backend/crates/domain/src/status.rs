@@ -88,6 +88,16 @@ text_enum! {
 }
 
 text_enum! {
+    /// How far a delivery is.
+    FulfillmentStatus {
+        Pending = "pending",
+        Processing = "processing",
+        Shipped = "shipped",
+        Delivered = "delivered",
+    }
+}
+
+text_enum! {
     PurchaseOrderStatus {
         Draft = "draft",
         Ordered = "ordered",
