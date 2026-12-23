@@ -9,10 +9,10 @@ The rewrite of `../backend-go`, and the API in production since the Go API was r
 - **Done means conformant.** The whole Go integration suite passes against this server alone:
 
   ```bash
-  just conformance-local  # throwaway DB, Go + Rust servers, the whole suite, cleanup
+  just conformance-local  # throwaway DB, the whole suite, cleanup
   ```
 
-  Rust runs with no Go upstream, so a route it doesn't serve fails its test. Go only answers the tests that compare the two byte for byte.
+  A route the server doesn't serve fails its test. The suite says what the API promises, so when a response changes on purpose, change its test too.
 
 ## Layout
 
@@ -47,8 +47,6 @@ The rewrite of `../backend-go`, and the API in production since the Go API was r
 | shifts | `/api/v1/shifts`, `/current`, `/{id}`, `/{id}/close` | `TestShift*` |
 | stock opnames | `/api/v1/stock-opnames`, `/{id}`, `/{id}/items`, `/{id}/items/{itemId}`, `/{id}/{complete,cancel}` | `TestStockOpname*` |
 | daily settlements | `/api/v1/daily-settlements`, `/report`, `/{id}`, `/{id}/items`, `/{id}/items/{itemId}`, `/{id}/finalize` | `TestDailySettlement*` |
-
-`TestCompare_ReadsAreByteIdentical` and `TestCompare_MoneyCoreIsByteIdentical` also send the same reads and refused writes to both servers on the same data and compare status and raw bytes. Differences on purpose: internal errors say only "internal server error" here, a list sent as a non-list says "must be a sequence" where Go names its own type, and a wrong method is 405 where Echo 5.4 says 404. A successful write's response can also differ from Go's in `ordered_at`, `opened_at`, and `counted_at`: same instant, but Go prints its process clock with nanoseconds where this prints the database zone with microseconds.
 
 Sessions and passwords are interchangeable with Go: a token or account made by one backend works on the other.
 

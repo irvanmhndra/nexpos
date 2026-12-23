@@ -100,7 +100,7 @@ func TestReport_ExactResponses(t *testing.T) {
 	// Compared as strings: key order and number formatting are part of the contract.
 	assert.Equal(t, `{"success":true,"message":"Report summary retrieved successfully","data":{"total_revenue":33333,"total_orders":2,"total_items_sold":4,"avg_order_value":16666.5,"total_customers":1,"new_customers":1,"completed_orders":2,"cancelled_orders":1,"pending_orders":0,"total_discount":0,"total_tax":0,"gross_profit":20333,"gross_profit_margin":60.99960999609996}}`,
 		reportBody(t, token, "summary?"+reportRange))
-	assert.Equal(t, fmt.Sprintf(`{"success":true,"message":"Sales trend retrieved successfully","data":{"data":[{"date":"%sT00:00:00Z","sales":33333,"orders":2,"items":4}]}}`, day),
+	assert.Equal(t, fmt.Sprintf(`{"success":true,"message":"Sales trend retrieved successfully","data":{"data":[{"date":"%s","sales":33333,"orders":2,"items":4}]}}`, day),
 		reportBody(t, token, "sales-trend?"+reportRange))
 	assert.Equal(t, `{"success":true,"message":"Top products retrieved successfully","data":{"data":[{"product_id":1,"product_name":"Kopi","total_sold":3,"total_amount":30000},{"product_id":2,"product_name":"Teh","total_sold":1,"total_amount":3333}]}}`,
 		reportBody(t, token, "top-products?"+reportRange))

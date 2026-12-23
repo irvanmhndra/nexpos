@@ -68,7 +68,7 @@ func TestSupplier_CRUD(t *testing.T) {
 	assert.Equal(t, "Supplier updated successfully", r.Message)
 	u := decodeObject(t, r.Data)
 	assert.Nil(t, u["contact_name"])
-	assert.Equal(t, false, u["is_active"])
+	assert.Equal(t, true, u["is_active"], "a supplier stays active unless told otherwise")
 
 	resp = doDelete(t, path, auth.Token)
 	assert.JSONEq(t, `{"success":true,"message":"Supplier deleted successfully"}`, string(resp.Body))
@@ -79,7 +79,7 @@ func TestSupplier_ListAndErrors(t *testing.T) {
 	cleanupDatabase(t)
 	auth := registerTestUser(t)
 	created(t, "/api/v1/suppliers", auth.Token, map[string]any{"name": "Zebra", "code": "Z", "contact_name": "Anto", "is_active": true})
-	created(t, "/api/v1/suppliers", auth.Token, map[string]any{"name": "Alfa", "code": "A"})
+	created(t, "/api/v1/suppliers", auth.Token, map[string]any{"name": "Alfa", "code": "A", "is_active": false})
 
 	r := decodeResponse(t, doGet(t, "/api/v1/suppliers", auth.Token))
 	assert.Equal(t, "Supplier list retrieved", r.Message)
@@ -272,11 +272,11 @@ func TestExpense_CRUD(t *testing.T) {
 	assert.Equal(t, float64(auth.UserID), e["recorded_by"])
 	path := fmt.Sprintf("/api/v1/expenses/%d", idOf(e))
 
-	// Reads show what the columns hold: a rounded amount and the date as a time.
+	// Reads show what the columns hold: a rounded amount.
 	r := decodeResponse(t, doGet(t, path, auth.Token))
 	assert.Equal(t, "Expense retrieved successfully", r.Message)
 	got := decodeObject(t, r.Data)
-	assert.Equal(t, "2026-10-01T00:00:00Z", got["expense_date"])
+	assert.Equal(t, "2026-10-01", got["expense_date"])
 	assert.Equal(t, 15000.56, got["amount"])
 
 	resp := doPut(t, path, map[string]any{"amount": 2000, "description": "Beda", "expense_date": "2026-10-02"}, auth.Token)
@@ -284,7 +284,7 @@ func TestExpense_CRUD(t *testing.T) {
 	r = decodeResponse(t, resp)
 	assert.Equal(t, "Expense updated successfully", r.Message)
 	got = decodeObject(t, r.Data)
-	assert.Equal(t, "2026-10-02T00:00:00Z", got["expense_date"])
+	assert.Equal(t, "2026-10-02", got["expense_date"])
 	assert.Nil(t, got["branch_id"])
 	assert.Nil(t, got["category_id"])
 	assert.Nil(t, got["notes"])
@@ -359,7 +359,7 @@ func TestExpense_ListSummaryAndErrors(t *testing.T) {
 	resp = doPost(t, "/api/v1/expenses", base(map[string]any{"category_id": idOf(listrik)}), other.Token)
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode, "another company's category")
 	resp = doPost(t, "/api/v1/expenses", base(map[string]any{"expense_date": "soon"}), auth.Token)
-	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode, "an unparseable date fails in the database")
+	assert.Equal(t, http.StatusUnprocessableEntity, resp.StatusCode, "an unparseable date is the client's mistake")
 	assert.Equal(t, http.StatusInternalServerError, doGet(t, "/api/v1/expenses?date_from=soon", auth.Token).StatusCode)
 	resp = doGet(t, "/api/v1/expenses/abc", auth.Token)
 	assertBadRequest(t, "invalid expense ID", resp.StatusCode, resp.Body)

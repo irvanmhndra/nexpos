@@ -16,6 +16,7 @@ import (
 var emptyCompanyNulls = map[string][]string{
 	"/api/v1/branches":         {"$.data[].address", "$.data[].phone"},
 	"/api/v1/company-settings": {"$.data.receipt_header", "$.data.receipt_footer"},
+	"/api/v1/shifts/current":   {"$.data"}, // no shift is open
 }
 
 // GET routes that can't be called bare.
@@ -38,7 +39,6 @@ var routeQuery = map[string]string{
 // Routes that correctly answer 404 for a company with no data.
 var routeStatus = map[string]int{
 	"/api/v1/products/lookup": http.StatusNotFound,
-	"/api/v1/shifts/current":  http.StatusNotFound,
 }
 
 // Paginated lists have no next or previous page when they are empty.
