@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO expenses (company_id, branch_id, category_id, amount, description, reference_no, expense_date, recorded_by, notes) VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8, $9) RETURNING id, created_at, updated_at",
+  "query": "INSERT INTO expenses (company_id, branch_id, category_id, amount, description, reference_no, expense_date, recorded_by, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, created_at, updated_at",
   "describe": {
     "columns": [
       {
@@ -45,7 +45,7 @@
         "Numeric",
         "Varchar",
         "Varchar",
-        "Text",
+        "Date",
         "Int8",
         "Text"
       ]
@@ -56,5 +56,5 @@
       false
     ]
   },
-  "hash": "9e45701172d91caae0809dd0276628fcefd131af2413659907ee8c8f2db5167f"
+  "hash": "bc68e04756d6176601bfd1dd19361888ea222400558c14acd3eff2c54e518a45"
 }

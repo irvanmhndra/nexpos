@@ -200,7 +200,8 @@ impl ExpenseRequest {
     fn validate(&self) -> AppResult<ExpenseInput<'_>> {
         let amount = self.amount.unwrap_or(Decimal::ZERO);
         let description = self.description.as_deref().unwrap_or_default();
-        let expense_date = self.expense_date.as_deref().unwrap_or_default();
+        let day = self.expense_date.as_deref().unwrap_or_default();
+        let expense_date = NaiveDate::parse_from_str(day, "%Y-%m-%d");
         let mut v = Validator::new();
         if amount.is_zero() {
             v.push("amount", "amount is required");
@@ -218,15 +219,21 @@ impl ExpenseRequest {
             self.reference_no.as_deref(),
             &[Rule::Max(100)],
         )
-        .field("expense_date", expense_date, &[Rule::Required])
-        .finish()?;
+        .field("expense_date", day, &[Rule::Required]);
+        if !day.is_empty() && expense_date.is_err() {
+            v.push(
+                "expense_date",
+                "expense_date must be a date like 2026-12-31",
+            );
+        }
+        v.finish()?;
         Ok(ExpenseInput {
             branch_id: self.branch_id,
             category_id: self.category_id,
             amount,
             description,
             reference_no: self.reference_no.as_deref(),
-            expense_date,
+            expense_date: expense_date.unwrap_or_default(),
             notes: self.notes.as_deref(),
         })
     }
@@ -241,18 +248,13 @@ struct ExpenseResponse {
     amount: Decimal,
     description: String,
     reference_no: Option<String>,
-    expense_date: String,
+    expense_date: NaiveDate,
     recorded_by: Option<i64>,
     notes: Option<String>,
     #[serde(serialize_with = "crate::time::serialize")]
     created_at: DateTime<Utc>,
     #[serde(serialize_with = "crate::time::serialize")]
     updated_at: DateTime<Utc>,
-}
-
-/// Go scans the date into a string, which formats it as a midnight UTC time.
-fn go_date(date: NaiveDate) -> String {
-    date.format("%Y-%m-%dT00:00:00Z").to_string()
 }
 
 impl From<Expense> for ExpenseResponse {
@@ -264,7 +266,7 @@ impl From<Expense> for ExpenseResponse {
             amount: e.amount,
             description: e.description,
             reference_no: e.reference_no,
-            expense_date: go_date(e.expense_date),
+            expense_date: e.expense_date,
             recorded_by: e.recorded_by,
             notes: e.notes,
             created_at: e.created_at,
@@ -346,7 +348,7 @@ async fn create(
         amount: input.amount,
         description: input.description.to_owned(),
         reference_no: input.reference_no.map(str::to_owned),
-        expense_date: input.expense_date.to_owned(),
+        expense_date: input.expense_date,
         recorded_by: Some(user.user_id),
         notes: input.notes.map(str::to_owned),
         created_at,

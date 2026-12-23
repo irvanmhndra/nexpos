@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Card, Badge, Button, Input, Icon } from '@/components/ui';
@@ -33,21 +33,7 @@ export function DailySettlementDetailPage() {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [showFinalizeConfirm, setShowFinalizeConfirm] = useState(false);
 
-  useEffect(() => {
-    if (settlement?.items) {
-      setDrafts(prev => {
-        const merged: Record<number, string> = { ...prev };
-        for (const item of settlement.items!) {
-          if (merged[item.id] === undefined && item.actual_amount !== null) {
-            merged[item.id] = String(item.actual_amount);
-          }
-        }
-        return merged;
-      });
-    }
-  }, [settlement?.items]);
-
-  const items = settlement?.items || [];
+  const items = useMemo(() => settlement?.items ?? [], [settlement?.items]);
   const isReadOnly = settlement?.status !== 'draft';
 
   const dirtyDrafts = useMemo(() => {

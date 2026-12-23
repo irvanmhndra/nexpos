@@ -124,7 +124,7 @@ impl From<DailySettlementItem> for ItemResponse {
 struct SettlementResponse {
     id: i64,
     branch_id: i64,
-    settlement_date: String,
+    settlement_date: NaiveDate,
     status: String,
     #[serde(serialize_with = "crate::money::serialize")]
     total_sales: Decimal,
@@ -162,7 +162,7 @@ fn response(s: DailySettlement, items: Vec<DailySettlementItem>) -> SettlementRe
     SettlementResponse {
         id: s.id,
         branch_id: s.branch_id,
-        settlement_date: s.settlement_date.format("%Y-%m-%dT00:00:00Z").to_string(),
+        settlement_date: s.settlement_date,
         status: s.status,
         total_sales: s.total_sales,
         total_refunds: s.total_refunds,

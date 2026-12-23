@@ -37,7 +37,7 @@ pub struct ExpenseInput<'a> {
     pub amount: Decimal,
     pub description: &'a str,
     pub reference_no: Option<&'a str>,
-    pub expense_date: &'a str,
+    pub expense_date: NaiveDate,
     pub notes: Option<&'a str>,
 }
 
@@ -221,7 +221,7 @@ pub async fn create(
     sqlx::query!(
 "INSERT INTO expenses (company_id, branch_id, category_id, amount, description, reference_no, \
              expense_date, recorded_by, notes) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7::text::date, $8, $9) RETURNING id, created_at, updated_at",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, created_at, updated_at",
 company_id.0,
 e.branch_id,
 e.category_id,
@@ -245,7 +245,7 @@ pub async fn update(
 ) -> sqlx::Result<Option<Expense>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE expenses SET branch_id = $1, category_id = $2, amount = $3, description = $4, reference_no = $5, \
-             expense_date = $6::date, notes = $7, updated_at = NOW() \
+             expense_date = $6, notes = $7, updated_at = NOW() \
          WHERE id = $8 AND company_id = $9 RETURNING {EXPENSE_COLUMNS}"
     )))
     .bind(e.branch_id)

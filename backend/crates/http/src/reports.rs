@@ -2,6 +2,7 @@
 //! List reports are wrapped twice (`{"data":{"data":[...]}}`), as in Go.
 
 use axum::{Router, extract::State, http::StatusCode, routing::get};
+use chrono::NaiveDate;
 use nexpos_db::reports::{self as db, Range};
 use nexpos_domain::report as rules;
 use rust_decimal::Decimal;
@@ -103,8 +104,7 @@ async fn summary(
 
 #[derive(Serialize)]
 struct SalesTrendItem {
-    /// Go scans the date into a string, which formats it as a midnight UTC time.
-    date: String,
+    date: NaiveDate,
     #[serde(serialize_with = "crate::money::serialize")]
     sales: Decimal,
     orders: i64,
@@ -121,7 +121,7 @@ async fn sales_trend(
         .await?
         .into_iter()
         .map(|row| SalesTrendItem {
-            date: row.date.format("%Y-%m-%dT00:00:00Z").to_string(),
+            date: row.date,
             sales: row.sales,
             orders: row.orders,
             items: row.items,

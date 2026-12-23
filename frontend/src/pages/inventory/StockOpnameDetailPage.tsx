@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Card, Badge, Button, Input, Icon, Dropdown } from '@/components/ui';
@@ -42,22 +42,7 @@ export function StockOpnameDetailPage() {
   const [showCompleteConfirm, setShowCompleteConfirm] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
-  // Reset drafts when underlying items refresh — keep edits the user hasn't saved yet
-  useEffect(() => {
-    if (opname?.items) {
-      setDrafts(prev => {
-        const merged: Record<number, string> = { ...prev };
-        for (const item of opname.items!) {
-          if (merged[item.id] === undefined && item.counted_stock !== null) {
-            merged[item.id] = String(item.counted_stock);
-          }
-        }
-        return merged;
-      });
-    }
-  }, [opname?.items]);
-
-  const items = opname?.items || [];
+  const items = useMemo(() => opname?.items ?? [], [opname?.items]);
 
   const filteredItems = useMemo(() => {
     return items.filter(item => {
