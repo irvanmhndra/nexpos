@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Card, Button, Input, Icon } from '@/components/ui';
@@ -6,24 +6,84 @@ import { useSuppliers } from '@/hooks/useSuppliers';
 import { useCreatePurchaseOrder } from '@/hooks/usePurchaseOrders';
 import { useBranch } from '@/contexts/BranchContext';
 import { formatCurrency, showApiError } from '@/utils';
-import { productsService } from '@/services/productsService';
-import type { CreatePOItemInput } from '@/types/purchaseOrder';
+import { useProducts } from '@/hooks/useProducts';
+import type { Product, ProductVariant } from '@/types/product';
 
-interface POItemRow extends CreatePOItemInput {
-  _key: number;
+interface POItemRow {
+  product_variant_id: number;
+  sku: string;
+  variant_name: string;
+  quantity: number;
+  unit_cost: number;
 }
 
-let _keyCounter = 0;
+/** "Kopi Susu", or "Kaos - Merah" for a product with variants. */
+function itemName(product: Product, variant: ProductVariant): string {
+  return (product.variants?.length ?? 0) > 1 ? `${product.name} - ${variant.name}` : product.name;
+}
 
-function newRow(): POItemRow {
-  return {
-    _key: ++_keyCounter,
-    product_variant_id: undefined,
-    sku: '',
-    variant_name: '',
-    quantity: 1,
-    unit_cost: 0,
+/**
+ * Finds products by name or SKU. Items only come from here, so every line is a
+ * product of the shop and receiving it adds to that product's stock.
+ */
+function ProductSearch({ onPick }: { onPick: (item: POItemRow) => void }) {
+  const [search, setSearch] = useState('');
+  const term = useDeferredValue(search.trim());
+  const { data, isFetching } = useProducts({ search: term, per_page: 8, is_active: true });
+  const results = (data?.data ?? []).flatMap(product =>
+    (product.variants ?? []).filter(v => v.is_active).map(variant => ({ product, variant }))
+  );
+
+  const pick = (product: Product, variant: ProductVariant) => {
+    onPick({
+      product_variant_id: variant.id,
+      sku: variant.sku,
+      variant_name: itemName(product, variant),
+      quantity: 1,
+      unit_cost: Number(variant.last_purchase_cost) || Number(variant.standard_cost) || 0,
+    });
+    setSearch('');
   };
+
+  return (
+    <div className="p-4 border-b border-border-light dark:border-border-dark">
+      <Input
+        placeholder="Cari nama produk atau SKU untuk menambah item..."
+        leftIcon={<Icon name="search" size={20} />}
+        value={search}
+        onChange={e => setSearch(e.target.value)}
+        onKeyDown={e => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          if (results.length === 1 && term === search.trim() && !isFetching) {
+            pick(results[0].product, results[0].variant);
+          }
+        }}
+        fullWidth
+      />
+      {term && (
+        <ul className="mt-2 divide-y divide-border-light dark:divide-border-dark rounded-lg border border-border-light dark:border-border-dark">
+          {results.map(({ product, variant }) => (
+            <li key={variant.id}>
+              <button
+                type="button"
+                onClick={() => pick(product, variant)}
+                className="w-full flex items-center justify-between gap-4 px-4 py-2.5 text-left text-sm hover:bg-background-light dark:hover:bg-background-dark transition-colors"
+              >
+                <span className="font-medium text-text-main dark:text-white">{itemName(product, variant)}</span>
+                <span className="font-mono text-xs text-text-sub dark:text-gray-400">{variant.sku}</span>
+              </button>
+            </li>
+          ))}
+          {results.length === 0 && (
+            <li className="px-4 py-2.5 text-sm text-text-sub dark:text-gray-400">
+              {isFetching ? 'Mencari...' : 'Produk tidak ditemukan. Tambahkan dulu di menu Produk.'}
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export function PurchaseOrderFormPage() {
@@ -32,57 +92,33 @@ export function PurchaseOrderFormPage() {
 
   const [supplierId, setSupplierId] = useState<string>('');
   const [notes, setNotes] = useState('');
-  const [items, setItems] = useState<POItemRow[]>([newRow()]);
-  const [skuSearching, setSkuSearching] = useState<Record<number, boolean>>({});
+  const [items, setItems] = useState<POItemRow[]>([]);
 
   const { data: suppliersData } = useSuppliers({ per_page: 200, is_active: true });
   const createPO = useCreatePurchaseOrder();
 
   const suppliers = suppliersData?.data || [];
 
-  const handleSkuLookup = async (key: number, sku: string) => {
-    if (!sku.trim()) return;
-    setSkuSearching(prev => ({ ...prev, [key]: true }));
-    try {
-      const res = await productsService.getProducts({ search: sku, per_page: 10, is_active: true });
-      let found: { variantId: number; variantName: string } | null = null;
-      for (const p of res.data) {
-        const v = p.variants?.find(v => v.sku === sku);
-        if (v) {
-          found = { variantId: v.id, variantName: `${p.name} - ${v.name}` };
-          break;
-        }
-      }
-      if (found) {
-        setItems(prev =>
-          prev.map(item =>
-            item._key === key
-              ? { ...item, product_variant_id: found!.variantId, variant_name: found!.variantName }
+  const addItem = (picked: POItemRow) => {
+    setItems(prev =>
+      prev.some(item => item.product_variant_id === picked.product_variant_id)
+        ? prev.map(item =>
+            item.product_variant_id === picked.product_variant_id
+              ? { ...item, quantity: item.quantity + 1 }
               : item
           )
-        );
-      } else {
-        toast.error(`SKU "${sku}" tidak ditemukan dalam produk`);
-      }
-    } catch {
-      toast.error('Gagal mencari produk');
-    } finally {
-      setSkuSearching(prev => ({ ...prev, [key]: false }));
-    }
-  };
-
-  const updateItem = (key: number, field: keyof POItemRow, value: string | number) => {
-    setItems(prev =>
-      prev.map(item => (item._key === key ? { ...item, [field]: value } : item))
+        : [...prev, picked]
     );
   };
 
-  const removeItem = (key: number) => {
-    setItems(prev => prev.filter(item => item._key !== key));
+  const updateItem = (id: number, field: 'quantity' | 'unit_cost', value: number) => {
+    setItems(prev =>
+      prev.map(item => (item.product_variant_id === id ? { ...item, [field]: value } : item))
+    );
   };
 
-  const addItem = () => {
-    setItems(prev => [...prev, newRow()]);
+  const removeItem = (id: number) => {
+    setItems(prev => prev.filter(item => item.product_variant_id !== id));
   };
 
   const totalAmount = items.reduce((sum, item) => sum + item.quantity * item.unit_cost, 0);
@@ -100,8 +136,7 @@ export function PurchaseOrderFormPage() {
       return;
     }
 
-    const validItems = items.filter(item => item.sku.trim() && item.variant_name.trim());
-    if (validItems.length === 0) {
+    if (items.length === 0) {
       toast.error('Tambahkan minimal satu item');
       return;
     }
@@ -111,7 +146,7 @@ export function PurchaseOrderFormPage() {
         supplier_id: Number(supplierId),
         branch_id: activeBranch.id,
         notes: notes || undefined,
-        items: validItems.map(({ _key, ...rest }) => rest),
+        items,
       });
       toast.success('Purchase Order berhasil dibuat');
       navigate(`/purchase-orders/${po.id}`);
@@ -194,20 +229,16 @@ export function PurchaseOrderFormPage() {
         <Card variant="bordered" padding="none">
           <div className="flex items-center justify-between p-4 border-b border-border-light dark:border-border-dark">
             <h2 className="text-lg font-semibold text-text-main dark:text-white">Item Pembelian</h2>
-            <Button type="button" variant="outline" size="sm" leftIcon={<Icon name="add" size={18} />} onClick={addItem}>
-              Tambah Item
-            </Button>
           </div>
+
+          <ProductSearch onPick={addItem} />
 
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="bg-background-light dark:bg-background-dark border-b border-border-light dark:border-border-dark">
                   <th className="px-4 py-3 text-left text-xs font-semibold text-text-sub dark:text-gray-400 uppercase tracking-wider">
-                    SKU
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-text-sub dark:text-gray-400 uppercase tracking-wider">
-                    Nama Produk
+                    Produk
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-text-sub dark:text-gray-400 uppercase tracking-wider">
                     Qty
@@ -222,48 +253,28 @@ export function PurchaseOrderFormPage() {
                 </tr>
               </thead>
               <tbody>
+                {items.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-sm text-text-sub dark:text-gray-400">
+                      Belum ada item. Cari produk di atas untuk menambahkan.
+                    </td>
+                  </tr>
+                )}
                 {items.map(item => (
                   <tr
-                    key={item._key}
+                    key={item.product_variant_id}
                     className="border-b border-border-light dark:border-border-dark last:border-0"
                   >
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <Input
-                          placeholder="SKU..."
-                          value={item.sku}
-                          onChange={e => updateItem(item._key, 'sku', e.target.value)}
-                          fullWidth
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSkuLookup(item._key, item.sku)}
-                          disabled={skuSearching[item._key]}
-                          className="p-1.5 hover:bg-background-light dark:hover:bg-background-dark rounded-lg transition-colors flex-shrink-0"
-                          title="Cari produk"
-                        >
-                          {skuSearching[item._key] ? (
-                            <Icon name="progress_activity" size={18} className="animate-spin text-primary" />
-                          ) : (
-                            <Icon name="search" size={18} className="text-primary" />
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Input
-                        placeholder="Nama produk/varian..."
-                        value={item.variant_name}
-                        onChange={e => updateItem(item._key, 'variant_name', e.target.value)}
-                        fullWidth
-                      />
+                      <p className="text-sm font-medium text-text-main dark:text-white">{item.variant_name}</p>
+                      <p className="text-xs font-mono text-text-sub dark:text-gray-400">{item.sku}</p>
                     </td>
                     <td className="px-4 py-3 w-24">
                       <Input
                         type="number"
                         min="1"
                         value={String(item.quantity)}
-                        onChange={e => updateItem(item._key, 'quantity', parseInt(e.target.value) || 1)}
+                        onChange={e => updateItem(item.product_variant_id, 'quantity', parseInt(e.target.value) || 1)}
                         fullWidth
                       />
                     </td>
@@ -273,7 +284,7 @@ export function PurchaseOrderFormPage() {
                         min="0"
                         placeholder="0"
                         value={String(item.unit_cost)}
-                        onChange={e => updateItem(item._key, 'unit_cost', parseFloat(e.target.value) || 0)}
+                        onChange={e => updateItem(item.product_variant_id, 'unit_cost', parseFloat(e.target.value) || 0)}
                         fullWidth
                       />
                     </td>
@@ -285,9 +296,9 @@ export function PurchaseOrderFormPage() {
                     <td className="px-4 py-3">
                       <button
                         type="button"
-                        onClick={() => removeItem(item._key)}
-                        disabled={items.length === 1}
-                        className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors disabled:opacity-40"
+                        onClick={() => removeItem(item.product_variant_id)}
+                        className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                        title="Hapus item"
                       >
                         <Icon name="delete" size={18} className="text-red-500" />
                       </button>

@@ -196,7 +196,8 @@ export function PurchaseOrderDetailPage() {
     );
   }
 
-  const canReceive = po.status === 'ordered' || po.status === 'partial';
+  // Orders made before December 2026 were saved as drafts although they were placed.
+  const canReceive = po.status !== 'received' && po.status !== 'cancelled';
 
   return (
     <div className="space-y-6">

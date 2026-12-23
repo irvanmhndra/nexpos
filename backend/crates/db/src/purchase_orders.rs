@@ -145,7 +145,7 @@ pub async fn create(
 ) -> sqlx::Result<PurchaseOrder> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO purchase_orders (company_id, branch_id, supplier_id, po_number, status, notes, total_amount, ordered_at) \
-         VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7) RETURNING {COLUMNS}"
+         VALUES ($1, $2, $3, $4, 'ordered', $5, $6, $7) RETURNING {COLUMNS}"
     )))
     .bind(po.company_id)
     .bind(po.branch_id)

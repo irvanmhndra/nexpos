@@ -13,7 +13,10 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use nexpos_app::purchase_orders::{self, Item, NewPurchaseOrder, ReceivedItem, WithItems};
-use nexpos_db::purchase_orders::{self as db, PurchaseOrder, PurchaseOrderItem};
+use nexpos_db::{
+    purchase_orders::{self as db, PurchaseOrder, PurchaseOrderItem},
+    suppliers::{self, SupplierContact},
+};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -94,6 +97,25 @@ impl From<PurchaseOrderItem> for ItemResponse {
 }
 
 #[derive(Serialize)]
+struct SupplierResponse {
+    id: i64,
+    name: String,
+    contact_name: Option<String>,
+    phone: Option<String>,
+}
+
+impl From<&SupplierContact> for SupplierResponse {
+    fn from(s: &SupplierContact) -> Self {
+        Self {
+            id: s.id,
+            name: s.name.clone(),
+            contact_name: s.contact_name.clone(),
+            phone: s.phone.clone(),
+        }
+    }
+}
+
+#[derive(Serialize)]
 struct PurchaseOrderResponse {
     id: i64,
     branch_id: i64,
@@ -109,6 +131,9 @@ struct PurchaseOrderResponse {
     received_at: Option<DateTime<Utc>>,
     #[serde(serialize_with = "crate::time::serialize_some")]
     cancelled_at: Option<DateTime<Utc>>,
+    /// Only on reads.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    supplier: Option<SupplierResponse>,
     #[serde(skip_serializing_if = "Option::is_none")]
     items: Option<Vec<ItemResponse>>,
     #[serde(serialize_with = "crate::time::serialize")]
@@ -129,9 +154,20 @@ fn response(po: PurchaseOrder, items: Option<Vec<ItemResponse>>) -> PurchaseOrde
         ordered_at: po.ordered_at,
         received_at: po.received_at,
         cancelled_at: po.cancelled_at,
+        supplier: None,
         items,
         created_at: po.created_at,
         updated_at: po.updated_at,
+    }
+}
+
+impl PurchaseOrderResponse {
+    fn placed_with(mut self, contacts: &[SupplierContact]) -> Self {
+        self.supplier = contacts
+            .iter()
+            .find(|c| c.id == self.supplier_id)
+            .map(SupplierResponse::from);
+        self
     }
 }
 
@@ -174,10 +210,14 @@ async fn list(
         (page - 1) * per_page,
     )
     .await?;
+    let supplier_ids: Vec<i64> = rows.iter().map(|po| po.supplier_id).collect();
+    let contacts = suppliers::contacts(&state.db, user.company_id, &supplier_ids).await?;
     Ok(success_with_pagination(
         StatusCode::OK,
         "Purchase orders retrieved",
-        rows.into_iter().map(|po| response(po, None)).collect(),
+        rows.into_iter()
+            .map(|po| response(po, None).placed_with(&contacts))
+            .collect(),
         Pagination::new(total, page, per_page, 0),
         None,
     ))
@@ -193,13 +233,15 @@ async fn show(
         .await?
         .ok_or(purchase_orders::Error::NotFound)?;
     let items = db::items_of(&state.db, po.id).await?;
+    let contacts = suppliers::contacts(&state.db, user.company_id, &[po.supplier_id]).await?;
     Ok(success(
         StatusCode::OK,
         "Purchase order retrieved successfully",
         response(
             po,
             Some(items.into_iter().map(ItemResponse::from).collect()),
-        ),
+        )
+        .placed_with(&contacts),
     ))
 }
 

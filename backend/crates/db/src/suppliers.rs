@@ -55,6 +55,30 @@ pub async fn get(
     .await
 }
 
+/// Who a purchase order was placed with.
+#[derive(Debug, Clone)]
+pub struct SupplierContact {
+    pub id: i64,
+    pub name: String,
+    pub contact_name: Option<String>,
+    pub phone: Option<String>,
+}
+
+pub async fn contacts(
+    db: impl PgExecutor<'_>,
+    company_id: CompanyId,
+    ids: &[i64],
+) -> sqlx::Result<Vec<SupplierContact>> {
+    sqlx::query_as!(
+        SupplierContact,
+        "SELECT id, name, contact_name, phone FROM suppliers WHERE company_id = $1 AND id = ANY($2)",
+        company_id.0,
+        ids
+    )
+    .fetch_all(db)
+    .await
+}
+
 pub async fn list(
     db: &PgPool,
     company_id: CompanyId,
